@@ -2,7 +2,7 @@ name: Update AI news
 
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"
+    - cron: "3,33 * * * *"
   push:
     branches: [main]
     paths:
