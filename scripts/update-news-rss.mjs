@@ -21,6 +21,7 @@ const publisherBodies = new Map([
   ["aitimes.com", "#article-view-content-div"],
   ["openai.com", "article"],
   ["deepmind.google", "article"],
+  ["blog.google", ".article-body, article"],
   ["huggingface.co", ".blog-content"],
   ["techcrunch.com", ".entry-content"],
   ["zdnet.co.kr", "#articleBody"],
@@ -121,18 +122,34 @@ async function getText(url, accept) {
   return response.text()
 }
 
-function bodySelector(link) {
-  return publisherBodies.get(new URL(link).hostname.replace(/^www\./, ""))
+function publisherHost(link) {
+  return new URL(link).hostname.replace(/^www\./, "")
 }
 
 async function enrichExcerpt(entry) {
-  const response = await get(entry.article.url, "text/html", "manual")
-  if (response.status === 403 || response.status === 429) return { blocked: true }
-  if (!response.ok) return {}
-  const text = articleText(await response.text(), bodySelector(entry.article.url))
-  if (text) {
-    entry.article.summary = previewExcerpt(text)
-    entry.hasBody = true
+  let url = new URL(entry.article.url)
+  if (url.protocol !== "https:" || url.port) return {}
+  const publisher = publisherHost(url)
+  for (let hop = 0; hop < 4; hop += 1) {
+    const response = await get(url, "text/html", "manual")
+    if (response.ok) {
+      const text = articleText(await response.text(), publisherBodies.get(publisherHost(url)))
+      if (text) {
+        entry.article.summary = previewExcerpt(text)
+        entry.hasBody = true
+      }
+      return {}
+    }
+
+    await response.body?.cancel()
+    if (response.status === 403 || response.status === 429) return { blocked: true }
+    const location = response.headers.get("location")
+    if (response.status < 300 || response.status >= 400 || !location) return {}
+    const next = new URL(location, url)
+    const host = publisherHost(next)
+    if (next.protocol !== "https:" || next.port || next.username || next.password
+      || (host !== publisher && !(publisher === "deepmind.google" && host === "blog.google"))) return {}
+    url = next
   }
   return {}
 }
@@ -166,7 +183,7 @@ async function fetchRss(source, needsExcerpt) {
       articles.push(entry)
     }
   }
-  const needsPage = articles.filter((entry) => !entry.hasBody && bodySelector(entry.article.url) && needsExcerpt(entry))
+  const needsPage = articles.filter((entry) => !entry.hasBody && publisherBodies.has(publisherHost(entry.article.url)) && needsExcerpt(entry))
   await readArticleBatches(source.name, needsPage, enrichExcerpt)
   return { count: items.length, articles, skipped }
 }
@@ -190,7 +207,7 @@ async function fetchArticlePage(source, link) {
   const visibleDate = $("time[datetime]").first().attr("datetime")
   const isCalendarDate = visibleDate && /^\d{4}-\d{2}-\d{2}$/.test(visibleDate)
     && /^T00:00:00(?:\.0+)?Z$/.test(published.slice(10)) && published.startsWith(visibleDate)
-  const body = articleText(html, bodySelector(link))
+  const body = articleText(html, publisherBodies.get(publisherHost(link)))
   return {
     article: makeArticle(source, {
       link,
