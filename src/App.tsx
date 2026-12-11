@@ -7,7 +7,10 @@ import { isRecord, newsIndexFile, parseNewsArchive, type NewsArchive, type SortO
 
 type FeedState = { status: "loading" | "error" } | { status: "ready"; archive: NewsArchive }
 
-const collectionStatusUrl = "https://raw.githubusercontent.com/tsmvision/ai-news-blog-app/news-collection-status/status.json"
+const collectionStatusUrls = [
+  "https://api.github.com/repos/tsmvision/ai-news-blog-app/contents/status.json?ref=news-collection-status",
+  "https://raw.githubusercontent.com/tsmvision/ai-news-blog-app/news-collection-status/status.json",
+]
 const collectionTimeFormat = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "short",
@@ -52,18 +55,24 @@ export function App() {
     const controller = new AbortController()
 
     async function loadCollectionStatus() {
-      try {
-        const minute = Math.floor(Date.now() / 60_000)
-        const response = await fetch(`${collectionStatusUrl}?v=${minute}`, { signal: controller.signal, credentials: "omit", cache: "no-cache" })
-        if (!response.ok) return
-        const status: unknown = await response.json()
-        if (!controller.signal.aborted && isRecord(status) && typeof status.collectedAt === "string"
-          && Number.isFinite(Date.parse(status.collectedAt))) {
+      for (const url of collectionStatusUrls) {
+        try {
+          const response = await fetch(url, {
+            signal: controller.signal,
+            credentials: "omit",
+            cache: "no-cache",
+            headers: { Accept: "application/vnd.github.raw+json" },
+          })
+          if (!response.ok) continue
+          const status: unknown = await response.json()
+          if (!isRecord(status) || typeof status.collectedAt !== "string" || !Number.isFinite(Date.parse(status.collectedAt))) continue
+          if (controller.signal.aborted) return
           const value = status.collectedAt
           setCollectedAt((previous) => !previous || Date.parse(value) > Date.parse(previous) ? value : previous)
+          return
+        } catch {
+          if (controller.signal.aborted) return
         }
-      } catch {
-        // The collection status is independent of the news archive.
       }
     }
 
