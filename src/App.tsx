@@ -43,7 +43,7 @@ export function App() {
 
   return (
     <div className="mx-auto max-w-[48rem] px-5 pb-10 pt-9 sm:px-12 sm:pt-16">
-      <header className="grid grid-cols-[auto_1fr] items-center gap-3.5 border-b pb-6">
+      <header className="sticky top-0 z-10 -mt-3 grid grid-cols-[auto_1fr] items-center gap-3.5 border-b bg-background pt-3 pb-6">
         <button
           type="button"
           aria-label="Oldest articles first"
