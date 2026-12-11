@@ -56,7 +56,16 @@ export function App() {
             <SortIcon className="size-5" />
           </span>
         </button>
-        <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">AI Brief</h1>
+        <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+          <button
+            type="button"
+            title="Refresh page"
+            onClick={() => window.location.reload()}
+            className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            AI Brief
+          </button>
+        </h1>
         {state.status === "ready" && (
           <div role="search" aria-label="News" className="relative col-span-full">
             <Search aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground" />
