@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/update-news-rss.yml
       - scripts/update-news-rss.mjs
+      - scripts/article-excerpt.mjs
   workflow_dispatch:
     inputs:
       dry_run:

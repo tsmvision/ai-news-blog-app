@@ -54,12 +54,13 @@ pnpm run preview          # 빌드 결과 확인
 
 [Update AI news](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. 기존 RSS 6곳에 지디넷코리아 RSS와 인공지능 기사 목록, Anthropic 사이트맵의 뉴스룸 기사, Hacker News 검색 API를 더해 수집합니다. RSS와 공개 기사 목록은 제공되는 항목을 모두 확인합니다. Hacker News는 API가 반환하는 최신 최대 1,000건에서 AI 관련 외부 링크를 선별합니다. 지디넷코리아 전체 RSS에서도 AI 관련 기사를 선별합니다.
 
-발행일과 제목, 원문 URL이 유효한 항목을 가져오고, 요약에는 출처가 제공하는 짧은 설명을 사용합니다. 기존 원문과 중복되는 항목은 건너뜁니다. Anthropic과 지디넷코리아의 기사 페이지는 새 링크만 요청하며, 사이트가 접근을 거절하거나 요청을 제한하면 해당 소스의 추가 요청을 멈춥니다. Reddit r/LocalLLaMA는 공개 RSS 접근이 확인되지 않아 현재 수집에 포함하지 않습니다.
+발행일과 제목, 원문 URL이 유효한 항목을 가져옵니다. `summary`는 광고, 메뉴 등을 제외한 기사 본문의 첫 500자이며, 본문이 더 길면 `...`를 붙입니다. 본문을 읽을 수 없는 경우 RSS 등 출처가 제공하는 설명으로 대체합니다. 기존 원문과 중복되는 항목은 건너뛰고, 사이트가 접근을 거절하거나 요청을 제한하면 해당 소스의 추가 요청을 멈춥니다. Reddit r/LocalLLaMA는 공개 RSS 접근이 확인되지 않아 현재 수집에 포함하지 않습니다.
 
 ```bash
 pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
 pnpm run update:news            # 새 기사로 로컬 news.json 갱신
 pnpm run update:news --backfill-timestamps  # 기존 기사의 확인 가능한 발행 시각 보강
+pnpm run update:news --backfill-excerpts    # 접근 가능한 기존 기사의 본문 발췌 보강
 pnpm run check:data             # 갱신 결과 검증
 ```
 

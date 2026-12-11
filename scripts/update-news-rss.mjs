@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { readFile, rename, writeFile } from "node:fs/promises"
 import { load } from "cheerio"
 import { compareArticles, parseNewsFeed } from "../src/lib/news.ts"
+import { articleText, previewExcerpt } from "./article-excerpt.mjs"
 
 const rssSources = [
   { name: "AI타임스", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry", publicationOffset: "+09:00" },
@@ -16,6 +17,15 @@ const rssSources = [
 const anthropic = { name: "Anthropic", language: "en", category: "Product" }
 const zdnet = { name: "지디넷코리아", language: "ko", category: "Industry" }
 const hackerNews = { name: "Hacker News", language: "en", category: "Dev tools" }
+const publisherBodies = new Map([
+  ["aitimes.com", "#article-view-content-div"],
+  ["openai.com", "article"],
+  ["deepmind.google", "article"],
+  ["huggingface.co", ".blog-content"],
+  ["techcrunch.com", ".entry-content"],
+  ["zdnet.co.kr", "#articleBody"],
+  ["anthropic.com", "article"],
+])
 const aiTopic = /\b(?:ai|llms?|vlms?|gpt[\w.-]*|chatgpt|claude|copilot|gemini|ollama|openai|anthropic|deepseek|deepmind|qwen|vllm|llama(?:\.cpp)?|machine learning|deep learning|language models?|neural networks?|hugging face)\b|인공지능|생성형|거대언어모델|대규모 언어 모델/i
 
 const feedPath = new URL("../public/data/news.json", import.meta.url)
@@ -69,8 +79,7 @@ function publicationTimestamp(value, source) {
 function feedExcerpt(value, language) {
   const description = value.replace(/^arXiv:\S+ Announce Type: .*? Abstract:\s*/i, "")
   if (!description) return language === "ko" ? "원문에서 내용을 확인하세요." : "Read the original article for details."
-  const excerpt = description.split(" ").slice(0, 24).join(" ").slice(0, 180).trimEnd()
-  return excerpt === description ? excerpt : `${excerpt}…`
+  return previewExcerpt(description)
 }
 
 function makeArticle(source, { title, description = "", date = "", link, tags = [] }) {
@@ -98,10 +107,11 @@ function makeArticle(source, { title, description = "", date = "", link, tags = 
   }
 }
 
-function get(url, accept) {
+function get(url, accept, redirect = "follow") {
   return fetch(url, {
     headers: { "User-Agent": "AI Brief News reader/1.0", Accept: accept },
     signal: AbortSignal.timeout(20_000),
+    redirect,
   })
 }
 
@@ -111,7 +121,23 @@ async function getText(url, accept) {
   return response.text()
 }
 
-async function fetchRss(source) {
+function bodySelector(link) {
+  return publisherBodies.get(new URL(link).hostname.replace(/^www\./, ""))
+}
+
+async function enrichExcerpt(entry) {
+  const response = await get(entry.article.url, "text/html", "manual")
+  if (response.status === 403 || response.status === 429) return { blocked: true }
+  if (!response.ok) return {}
+  const text = articleText(await response.text(), bodySelector(entry.article.url))
+  if (text) {
+    entry.article.summary = previewExcerpt(text)
+    entry.hasBody = true
+  }
+  return {}
+}
+
+async function fetchRss(source, needsExcerpt) {
   const $ = load(await getText(source.url, "application/rss+xml, application/xml, text/xml"), { xml: true })
   const channel = $("rss > channel")
   if (channel.length !== 1) throw new Error("Expected one RSS channel.")
@@ -122,20 +148,26 @@ async function fetchRss(source) {
   for (const item of items) {
     const fields = $(item)
     const title = plainText(fields.children("title").first().text())
-    const description = plainText(fields.children("description").first().text())
+    const description = articleText(fields.children("description").first().text())
     if (source.aiOnly && !aiTopic.test(`${title} ${description}`)) {
       skipped += 1
       continue
     }
-    const article = makeArticle(source, {
+    const body = articleText(fields.children("content\\:encoded").first().text())
+    const entry = makeArticle(source, {
       title,
-      description,
+      description: body.length >= description.length ? body : description,
       date: fields.children("pubDate").first().text().trim(),
       link: fields.children("link").first().text().trim(),
       tags: [...new Set(fields.children("category").toArray().map((field) => plainText($(field).text())).filter(Boolean))],
     })
-    if (article) articles.push(article)
+    if (entry) {
+      entry.hasBody = Boolean(body) && body.length >= description.length
+      articles.push(entry)
+    }
   }
+  const needsPage = articles.filter((entry) => !entry.hasBody && bodySelector(entry.article.url) && needsExcerpt(entry))
+  await readArticleBatches(source.name, needsPage, enrichExcerpt)
   return { count: items.length, articles, skipped }
 }
 
@@ -144,7 +176,8 @@ async function fetchArticlePage(source, link) {
   if (response.status === 403 || response.status === 429) return { blocked: true }
   if (!response.ok) return {}
 
-  const $ = load(await response.text())
+  const html = await response.text()
+  const $ = load(html)
   const meta = (property) => $(`meta[property="${property}"]`).first().attr("content")
   const details = $("script[type='application/ld+json']").toArray().flatMap((script) => {
     try {
@@ -157,35 +190,42 @@ async function fetchArticlePage(source, link) {
   const visibleDate = $("time[datetime]").first().attr("datetime")
   const isCalendarDate = visibleDate && /^\d{4}-\d{2}-\d{2}$/.test(visibleDate)
     && /^T00:00:00(?:\.0+)?Z$/.test(published.slice(10)) && published.startsWith(visibleDate)
+  const body = articleText(html, bodySelector(link))
   return {
     article: makeArticle(source, {
       link,
       title: plainText(details?.headline ?? meta("og:title") ?? ""),
-      description: plainText(details?.description ?? meta("og:description") ?? ""),
+      description: body || plainText(details?.description ?? meta("og:description") ?? ""),
       date: isCalendarDate ? visibleDate : published,
     }),
+    hasBody: Boolean(body),
   }
+}
+
+async function readArticleBatches(name, candidates, read) {
+  const articles = []
+  let attempted = 0
+  let blocked = false
+  // Limit simultaneous requests to any one publisher and stop on access or rate-limit responses.
+  for (let offset = 0; offset < candidates.length; offset += 4) {
+    const batch = candidates.slice(offset, offset + 4)
+    const results = await Promise.allSettled(batch.map(read))
+    attempted += batch.length
+    for (const result of results) {
+      if (result.status === "rejected") continue
+      if (result.value.article) articles.push({ ...result.value.article, hasBody: result.value.hasBody })
+      blocked ||= result.value.blocked === true
+    }
+    if (blocked) break
+  }
+  if (blocked) console.warn(`${name}: publisher rejected article requests; ${candidates.length - attempted} deferred.`)
+  return { articles, attempted }
 }
 
 async function collectArticlePages(source, links, knownUrls) {
   const uniqueLinks = [...new Set(links)]
   const unseen = uniqueLinks.filter((link) => !knownUrls.has(articleKey(link)))
-  const articles = []
-  let attempted = 0
-  let blocked = false
-  // Limit simultaneous requests to any one publisher and stop on access or rate-limit responses.
-  for (let offset = 0; offset < unseen.length; offset += 4) {
-    const batch = unseen.slice(offset, offset + 4)
-    const results = await Promise.allSettled(batch.map((link) => fetchArticlePage(source, link)))
-    attempted += batch.length
-    for (const result of results) {
-      if (result.status === "rejected") continue
-      if (result.value.article) articles.push(result.value.article)
-      blocked ||= result.value.blocked === true
-    }
-    if (blocked) break
-  }
-  if (blocked) console.warn(`${source.name}: publisher rejected article requests; ${unseen.length - attempted} deferred.`)
+  const { articles, attempted } = await readArticleBatches(source.name, unseen, (link) => fetchArticlePage(source, link))
   return { count: uniqueLinks.length, articles, duplicates: uniqueLinks.length - unseen.length, skipped: unseen.length - attempted }
 }
 
@@ -224,15 +264,25 @@ async function fetchHackerNews() {
 async function update() {
   const feed = parseNewsFeed(JSON.parse(await readFile(feedPath, "utf8")))
   const backfillTimestamps = process.argv.includes("--backfill-timestamps")
+  const backfillExcerpts = process.argv.includes("--backfill-excerpts")
+  if (backfillTimestamps && backfillExcerpts) throw new Error("Run each backfill separately.")
+  const isBackfill = backfillTimestamps || backfillExcerpts
   const ids = new Set(feed.articles.map((article) => article.id))
   const urls = new Set(feed.articles.flatMap((article) => article.url ? [articleKey(article.url)] : []))
   const articlesByOriginalUrl = new Map(feed.articles.flatMap((article) => article.url
     ? [[articleKey(article.url, false), article]] : []))
   const knownPageUrls = backfillTimestamps
     ? new Set(feed.articles.flatMap((article) => article.url && article.publishedAt ? [articleKey(article.url)] : []))
-    : urls
+    : backfillExcerpts ? new Set() : urls
+  const needsExcerpt = ({ key, article }) => {
+    if (backfillExcerpts) {
+      const existing = articlesByOriginalUrl.get(articleKey(article.url, false))
+      return existing && existing.summary.length < 500
+    }
+    return !backfillTimestamps && !urls.has(key)
+  }
   const sources = [
-    ...rssSources.map((source) => [source.name, fetchRss(source)]),
+    ...rssSources.map((source) => [source.name, fetchRss(source, needsExcerpt)]),
     ["지디넷코리아 AI 목록", fetchZdnet(knownPageUrls)],
     [anthropic.name, fetchAnthropic(knownPageUrls)],
     [hackerNews.name, fetchHackerNews()],
@@ -253,12 +303,17 @@ async function update() {
     const { count, articles, duplicates = 0, skipped = 0 } = result.value
     let addedFromSource = 0
     let backfilledFromSource = 0
-    for (const { key, article } of articles) {
-      if (backfillTimestamps) {
+    for (const { key, article, hasBody } of articles) {
+      if (isBackfill) {
         const existing = articlesByOriginalUrl.get(articleKey(article.url, false))
-        if (existing && !existing.publishedAt && article.publishedAt
+        if (!existing) continue
+        if (backfillTimestamps && !existing.publishedAt && article.publishedAt
           && (article.source !== hackerNews.name || existing.source === hackerNews.name)) {
           existing.publishedAt = article.publishedAt
+          backfilledFromSource += 1
+        }
+        if (backfillExcerpts && hasBody && existing.summary !== article.summary) {
+          existing.summary = article.summary
           backfilledFromSource += 1
         }
         continue
@@ -272,8 +327,8 @@ async function update() {
     added += addedFromSource
     backfilled += backfilledFromSource
     const unavailable = count - articles.length - duplicates - skipped
-    if (backfillTimestamps) {
-      console.log(`${name}: ${backfilledFromSource} timestamps restored`)
+    if (isBackfill) {
+      console.log(`${name}: ${backfilledFromSource} ${backfillTimestamps ? "timestamps restored" : "excerpts refreshed"}`)
     } else {
       console.log(`${name}: ${count} read, ${skipped} skipped, ${unavailable} unavailable, ${duplicates + articles.length - addedFromSource} duplicates, ${addedFromSource} new`)
     }
@@ -283,7 +338,7 @@ async function update() {
   feed.articles.sort((a, b) => compareArticles(a, b, "newest"))
   parseNewsFeed(feed)
   const dryRun = process.argv.includes("--dry-run")
-  console.log(`${added} new articles, ${backfilled} timestamps restored, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
+  console.log(`${added} new articles, ${backfilled} existing articles updated, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
   if ((added === 0 && backfilled === 0) || dryRun) return
 
   const output = `{
