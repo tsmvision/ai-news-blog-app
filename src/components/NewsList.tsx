@@ -1,31 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUpRight } from "lucide-react"
-import { HoverCard } from "radix-ui"
 import { Badge } from "@/components/ui/badge"
 import { compareArticles, filterArticles, formatArticleDate, indexArticles, type Article, type SortOrder } from "@/lib/news"
-import { cn } from "@/lib/utils"
 
 const pageSize = 20
 const numberFormat = new Intl.NumberFormat("en-US")
-// These publishers allow third-party frames on the articles in the feed.
-const inlinePreviewHosts = new Set(["about.fb.com", "blog.cloudflare.com", "blog.google", "blogs.nvidia.com"])
-
-function openArticleWindow(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-
-  const articleWindow = window.open("about:blank", "_blank", "popup,width=880,height=720")
-  if (!articleWindow) return
-
-  event.preventDefault()
-  articleWindow.opener = null
-  articleWindow.location.replace(event.currentTarget.href)
-}
-
 function NewsArticle({ article }: { article: Article }) {
   const publishedDate = formatArticleDate(article)
   const dateTime = article.publishedAt ?? article.publishedDate
-  const sourceUrl = article.url ? new URL(article.url) : null
-  const inlineUrl = sourceUrl?.protocol === "https:" && inlinePreviewHosts.has(sourceUrl.hostname) ? sourceUrl.href : null
   const title = article.url ? (
     <a
       href={article.url}
@@ -45,60 +27,14 @@ function NewsArticle({ article }: { article: Article }) {
         <span>{article.source}</span>
       </div>
       <div lang={article.language} className="mt-2 wrap-break-word">
-        <HoverCard.Root openDelay={250} closeDelay={150}>
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <h3 className="min-w-0 text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
-              <HoverCard.Trigger asChild>
-                {title}
-              </HoverCard.Trigger>
-            </h3>
-            <time lang="en" dateTime={dateTime} className="text-xs text-muted-foreground tabular-nums">
-              {publishedDate}
-            </time>
-          </div>
-          <HoverCard.Portal>
-            <HoverCard.Content
-              align="start"
-              sideOffset={8}
-              collisionPadding={12}
-              hideWhenDetached
-              className={cn(
-                "z-20 flex max-w-(--radix-hover-card-content-available-width) flex-col overflow-hidden overscroll-y-contain rounded-lg border bg-background text-foreground shadow-lg wrap-break-word",
-                inlineUrl ? "h-[min(34rem,var(--radix-hover-card-content-available-height,34rem))] w-176" : "w-88",
-              )}
-            >
-              <div className="shrink-0 space-y-2 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                  <span className="font-semibold">{article.source}</span>
-                  <time lang="en" dateTime={dateTime} className="border-l pl-2.5 tabular-nums">{publishedDate}</time>
-                </div>
-                <p lang={article.language} className="line-clamp-2 text-sm leading-snug font-semibold">{title}</p>
-                {article.url && !inlineUrl && (
-                  <a
-                    href={article.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={openArticleWindow}
-                    className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
-                  >
-                    Open article window
-                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                  </a>
-                )}
-              </div>
-              {inlineUrl && (
-                <iframe
-                  src={inlineUrl}
-                  title={article.title}
-                  lang={article.language}
-                  sandbox="allow-scripts allow-same-origin"
-                  referrerPolicy="no-referrer"
-                  className="min-h-0 w-full flex-1 border-t bg-white"
-                />
-              )}
-            </HoverCard.Content>
-          </HoverCard.Portal>
-        </HoverCard.Root>
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h3 className="min-w-0 text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
+            {title}
+          </h3>
+          <time lang="en" dateTime={dateTime} className="text-xs text-muted-foreground tabular-nums">
+            {publishedDate}
+          </time>
+        </div>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{article.summary}</p>
       </div>
     </article>
