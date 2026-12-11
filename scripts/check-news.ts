@@ -1,4 +1,4 @@
-import { readNewsArchive } from "./news-archive.mjs"
+import { readNewsArchive } from "./news-archive.ts"
 
 try {
   const feed = await readNewsArchive()

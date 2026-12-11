@@ -7,9 +7,10 @@ on:
     branches: [main]
     paths:
       - .github/workflows/update-news-rss.yml
-      - scripts/update-news-rss.mjs
-      - scripts/article-excerpt.mjs
-      - scripts/news-archive.mjs
+      - scripts/update-news-rss.ts
+      - scripts/article-excerpt.ts
+      - scripts/news-archive.ts
+      - scripts/check-news.ts
   workflow_dispatch:
     inputs:
       dry_run:

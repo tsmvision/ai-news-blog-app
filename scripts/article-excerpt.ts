@@ -8,11 +8,11 @@ const nonContent = [
   "[class*='sponsor']", "[class*='related-post']", "[class*='related-article']", "[class*='newsletter']", "[class*='cookie']", "[class*='article-hero']",
 ].join(", ")
 
-function normalize(text) {
+function normalize(text: string) {
   return text.replace(/\s+/g, " ").trim()
 }
 
-export function articleText(html, selector) {
+export function articleText(html: string, selector?: string) {
   const $ = load(html, {}, Boolean(selector))
   const root = selector ? $(selector).first() : $.root()
   root.find(nonContent).remove()
@@ -25,7 +25,7 @@ export function articleText(html, selector) {
   return selector ? "" : normalize(root.text())
 }
 
-export function previewExcerpt(text) {
+export function previewExcerpt(text: string) {
   let count = 0
   for (const { index } of segmenter.segment(text)) {
     if (count === 500) return `${text.slice(0, index).trimEnd()}...`

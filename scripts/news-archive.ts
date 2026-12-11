@@ -2,20 +2,21 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises"
 import {
   articlesPerPart, compareArticles, newsIndexFile, newsPartFilePattern, parseNewsArchive, parseNewsFeed, parseNewsPart,
+  type Article, type NewsFeed, type NewsGroup, type NewsPart,
 } from "../src/lib/news.ts"
 
 const dataDirectory = new URL("../public/data/", import.meta.url)
 const partsDirectory = new URL("news/", dataDirectory)
 const indexUrl = new URL(newsIndexFile, dataDirectory)
 
-function partFile(articles, contents) {
+function partFile(articles: Article[], contents: string) {
   const hash = createHash("sha256").update(contents).digest("hex").slice(0, 20)
   return `news/${articles[0].publishedDate}-${hash}.json`
 }
 
-export async function readNewsArchive() {
+export async function readNewsArchive(): Promise<NewsFeed> {
   const index = parseNewsArchive(JSON.parse(await readFile(indexUrl, "utf8")))
-  const articles = []
+  const articles: Article[] = []
   for (const group of index.groups) {
     const start = articles.length
     for (const part of group.parts) {
@@ -26,7 +27,7 @@ export async function readNewsArchive() {
       if (part.file !== expected && part.file !== legacy) throw new Error(`Incorrect date or content hash for ${part.file}.`)
       articles.push(...entries)
     }
-    if (articles[start].publishedDate !== group.newestDate || articles.at(-1).publishedDate !== group.oldestDate) {
+    if (articles[start].publishedDate !== group.newestDate || articles[articles.length - 1].publishedDate !== group.oldestDate) {
       throw new Error("News archive date range does not match its articles.")
     }
   }
@@ -37,20 +38,21 @@ export async function readNewsArchive() {
   return parseNewsFeed({ schemaVersion: 1, sample: index.sample, articles })
 }
 
-export async function writeNewsArchive(feed) {
+export async function writeNewsArchive(feed: NewsFeed) {
   const { articles, sample } = parseNewsFeed(feed)
-  const sorted = articles.toSorted((a, b) => compareArticles(a, b, "newest"))
-  const days = new Map()
+  const sorted = articles.sort((a, b) => compareArticles(a, b, "newest"))
+  const days = new Map<string, Article[]>()
   for (const article of sorted) {
-    if (!days.has(article.publishedDate)) days.set(article.publishedDate, [])
-    days.get(article.publishedDate).push(article)
+    const day = days.get(article.publishedDate)
+    if (day) day.push(article)
+    else days.set(article.publishedDate, [article])
   }
 
-  const groups = []
-  const contentsByFile = new Map()
-  function addGroup(entries) {
+  const groups: NewsGroup[] = []
+  const contentsByFile = new Map<string, string>()
+  function addGroup(entries: Article[]) {
     if (entries.length === 0) return
-    const parts = []
+    const parts: NewsPart[] = []
     for (let offset = 0; offset < entries.length; offset += articlesPerPart) {
       const chunk = entries.slice(offset, offset + articlesPerPart)
       const contents = `[\n${chunk.map((article) => JSON.stringify(article)).join(",\n")}\n]\n`
@@ -58,11 +60,11 @@ export async function writeNewsArchive(feed) {
       contentsByFile.set(file, contents)
       parts.push({ file, count: chunk.length })
     }
-    groups.unshift({ oldestDate: entries.at(-1).publishedDate, newestDate: entries[0].publishedDate, parts })
+    groups.unshift({ oldestDate: entries[entries.length - 1].publishedDate, newestDate: entries[0].publishedDate, parts })
   }
 
   // Pack whole days from oldest to newest so late-breaking news does not move older parts.
-  let pending = []
+  let pending: Article[] = []
   for (const day of [...days.values()].reverse()) {
     const year = day[0].publishedDate.slice(0, 4)
     if (pending.length + day.length > articlesPerPart || (pending.length > 0 && !pending[0].publishedDate.startsWith(year))) {
@@ -78,8 +80,8 @@ export async function writeNewsArchive(feed) {
   await mkdir(partsDirectory, { recursive: true })
   for (const [file, contents] of contentsByFile) {
     const url = new URL(file, dataDirectory)
-    const existing = await readFile(url, "utf8").catch((error) => {
-      if (error.code !== "ENOENT") throw error
+    const existing = await readFile(url, "utf8").catch((error: unknown) => {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error
       return null
     })
     if (existing === contents) continue

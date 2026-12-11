@@ -62,6 +62,6 @@ pnpm run check:data                         # Validate the updated archive
 
 To run the workflow manually, open **Actions → Update AI news → Run workflow**. The `dry_run` option is enabled by default and logs results without publishing. When the scheduled workflow finds new articles, it validates the archive, commits the changed files, and immediately pushes to `main`. The repository's branch rules must permit that push.
 
-Article filenames follow `YYYY-MM-DD-<content-hash>.json`. The date is the newest publication date in the file, and the hash lets browsers reuse cached copies of unchanged files. Use `writeNewsArchive` in [`scripts/news-archive.mjs`](scripts/news-archive.mjs) to regenerate the files and index together, then run `pnpm run check:data`. A future database can continue to export the same archive format for the static site.
+Article filenames follow `YYYY-MM-DD-<content-hash>.json`. The date is the newest publication date in the file, and the hash lets browsers reuse cached copies of unchanged files. Use `writeNewsArchive` in [`scripts/news-archive.ts`](scripts/news-archive.ts) to regenerate the files and index together, then run `pnpm run check:data`. A future database can continue to export the same archive format for the static site.
 
 The shadcn/ui components in `src/components/ui/` are distributed under the [MIT license](src/components/ui/LICENSE.md).

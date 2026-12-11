@@ -9,8 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "update:news": "node scripts/update-news-rss.mjs",
-    "check:data": "node scripts/check-news.mjs",
+    "update:news": "node scripts/update-news-rss.ts",
+    "check:data": "node scripts/check-news.ts",
     "check": "tsc --noEmit && pnpm run check:data",
     "build": "pnpm run check && vite build",
     "preview": "vite preview"
