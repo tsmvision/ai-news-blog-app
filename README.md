@@ -60,7 +60,7 @@ pnpm run update:news --backfill-excerpts    # 접근 가능한 기존 기사의 
 pnpm run check:data             # 갱신 결과 검증
 ```
 
-GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있으면 아카이브를 검증하고 바뀐 목록과 기사 파일을 커밋한 뒤 즉시 푸시합니다. 파일 이름에는 내용 해시가 들어 있어 변경되지 않은 파일은 브라우저 캐시를 재사용할 수 있습니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
+GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있으면 아카이브를 검증하고 바뀐 목록과 기사 파일을 커밋한 뒤 즉시 푸시합니다. 기사 파일명은 `YYYY-MM-DD-<내용 해시>.json` 형식이며, 날짜는 해당 파일에서 가장 최신 기사 발행일입니다. 변경되지 않은 파일은 브라우저 캐시를 재사용할 수 있습니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
 
 기사 파일을 생성하거나 수정할 때는 `scripts/news-archive.mjs`의 `writeNewsArchive`를 사용해 목록과 내용 해시를 함께 갱신하고 `pnpm run check:data`로 검증합니다.
 

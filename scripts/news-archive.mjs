@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises"
 import {
-  articlesPerPart, compareArticles, newsIndexFile, parseNewsArchive, parseNewsFeed, parseNewsPart,
+  articlesPerPart, compareArticles, newsIndexFile, newsPartFilePattern, parseNewsArchive, parseNewsFeed, parseNewsPart,
 } from "../src/lib/news.ts"
 
 const dataDirectory = new URL("../public/data/", import.meta.url)
@@ -10,7 +10,7 @@ const indexUrl = new URL(newsIndexFile, dataDirectory)
 
 function partFile(articles, contents) {
   const hash = createHash("sha256").update(contents).digest("hex").slice(0, 20)
-  return `news/${articles[0].publishedDate.slice(0, 4)}-${hash}.json`
+  return `news/${articles[0].publishedDate}-${hash}.json`
 }
 
 export async function readNewsArchive() {
@@ -21,7 +21,9 @@ export async function readNewsArchive() {
     for (const part of group.parts) {
       const contents = await readFile(new URL(part.file, dataDirectory), "utf8")
       const entries = parseNewsPart(JSON.parse(contents), part, index.sample)
-      if (partFile(entries, contents) !== part.file) throw new Error(`Incorrect content hash for ${part.file}.`)
+      const expected = partFile(entries, contents)
+      const legacy = expected.replace(/^news\/(\d{4})-\d{2}-\d{2}-/, "news/$1-")
+      if (part.file !== expected && part.file !== legacy) throw new Error(`Incorrect date or content hash for ${part.file}.`)
       articles.push(...entries)
     }
     if (articles[start].publishedDate !== group.newestDate || articles.at(-1).publishedDate !== group.oldestDate) {
@@ -91,7 +93,7 @@ export async function writeNewsArchive(feed) {
   await writeFile(temporaryIndex, `${JSON.stringify(index)}\n`)
   await rename(temporaryIndex, indexUrl)
   for (const file of await readdir(partsDirectory)) {
-    if (/^\d{4}-[a-f0-9]{20}\.json$/.test(file) && !contentsByFile.has(`news/${file}`)) {
+    if (newsPartFilePattern.test(`news/${file}`) && !contentsByFile.has(`news/${file}`)) {
       await unlink(new URL(file, partsDirectory))
     }
   }

@@ -25,6 +25,7 @@ export type NewsArchive = { schemaVersion: 1; sample: boolean; total: number; gr
 
 export const newsIndexFile = "news-index.json"
 export const articlesPerPart = 100
+export const newsPartFilePattern = /^news\/\d{4}(?:-\d{2}-\d{2})?-[a-f0-9]{20}\.json$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -129,7 +130,7 @@ export function parseNewsArchive(value: unknown): NewsArchive {
 
     const parts: NewsPart[] = []
     for (const part of group.parts) {
-      if (!isRecord(part) || typeof part.file !== "string" || !/^news\/\d{4}-[a-f0-9]{20}\.json$/.test(part.file)
+      if (!isRecord(part) || typeof part.file !== "string" || !newsPartFilePattern.test(part.file)
         || typeof part.count !== "number" || !Number.isInteger(part.count) || part.count < 1
         || part.count > articlesPerPart || files.has(part.file)) {
         throw new Error("Invalid or duplicate news archive part.")
