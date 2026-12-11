@@ -21,7 +21,7 @@ export type SortOrder = "newest" | "oldest"
 
 export type NewsPart = { file: string; count: number }
 export type NewsGroup = { oldestDate: string; newestDate: string; parts: NewsPart[] }
-export type NewsArchive = { schemaVersion: 1; sample: boolean; total: number; groups: NewsGroup[] }
+export type NewsArchive = { schemaVersion: 1; sample: boolean; total: number; groups: NewsGroup[]; order?: "publication-time" }
 
 export const newsIndexFile = "news-index.json"
 export const articlesPerPart = 100
@@ -113,7 +113,7 @@ export function parseNewsFeed(value: unknown): NewsFeed {
 export function parseNewsArchive(value: unknown): NewsArchive {
   if (!isRecord(value) || value.schemaVersion !== 1 || typeof value.sample !== "boolean"
     || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0
-    || !Array.isArray(value.groups)) {
+    || !Array.isArray(value.groups) || (value.order !== undefined && value.order !== "publication-time")) {
     throw new Error("Expected a version 1 news archive index.")
   }
 
@@ -143,7 +143,7 @@ export function parseNewsArchive(value: unknown): NewsArchive {
   }
 
   if (total !== value.total) throw new Error("News archive article count is inconsistent.")
-  return { schemaVersion: 1, sample: value.sample, total, groups }
+  return { schemaVersion: 1, sample: value.sample, total, groups, order: value.order }
 }
 
 export function parseNewsPart(value: unknown, part: NewsPart, sample: boolean) {
@@ -168,9 +168,20 @@ export function filterArticles(index: ReturnType<typeof indexArticles>, query: s
   return index.filter(({ searchText }) => terms.every((term) => searchText.includes(term)))
 }
 
-export function compareArticles(a: Article, b: Article, order: SortOrder) {
+export function compareByPublicationDate(a: Article, b: Article, order: SortOrder) {
   const byDate = order === "oldest"
     ? a.publishedDate.localeCompare(b.publishedDate)
     : b.publishedDate.localeCompare(a.publishedDate)
   return byDate || a.id.localeCompare(b.id, "en")
+}
+
+export function archiveDate(article: Article) {
+  return article.publishedAt?.slice(0, 10) ?? article.publishedDate
+}
+
+export function compareArticles(a: Article, b: Article, order: SortOrder) {
+  const aTime = a.publishedAt ?? `${a.publishedDate}T00:00:00.000Z`
+  const bTime = b.publishedAt ?? `${b.publishedDate}T00:00:00.000Z`
+  const newestFirst = bTime.localeCompare(aTime) || a.id.localeCompare(b.id, "en")
+  return order === "oldest" ? -newestFirst : newestFirst
 }

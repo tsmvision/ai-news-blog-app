@@ -1,4 +1,4 @@
-import { compareArticles, filterArticles, indexArticles, parseNewsPart, type Article, type NewsArchive, type NewsPart, type SortOrder } from "./news"
+import { compareByPublicationDate, filterArticles, indexArticles, parseNewsPart, type Article, type NewsArchive, type NewsPart, type SortOrder } from "./news"
 
 export type NewsResultsPage = { articles: Article[]; hasMore: boolean; total?: number }
 
@@ -21,9 +21,9 @@ export function createNewsLoader(archive: NewsArchive) {
   }
 
   return async function read(order: SortOrder, query: string, limit: number, signal: AbortSignal): Promise<NewsResultsPage> {
-    // A multi-part group is a single busy day. Keep its ID order in both directions.
+    const reverseParts = order === "oldest" && archive.order === "publication-time"
     const groups = order === "newest" ? archive.groups : [...archive.groups].reverse()
-    const parts = groups.flatMap((group) => group.parts)
+    const parts = groups.flatMap((group) => reverseParts ? [...group.parts].reverse() : group.parts)
     const search = query.trim()
     const matches: Article[] = []
     const batchSize = search ? 4 : 1
@@ -34,7 +34,8 @@ export function createNewsLoader(archive: NewsArchive) {
       signal.throwIfAborted()
       for (const entries of chunk) {
         const articles = (search ? filterArticles(entries, search) : entries).map(({ article }) => article)
-        if (order === "oldest") articles.sort((a, b) => compareArticles(a, b, order))
+        if (reverseParts) articles.reverse()
+        else if (order === "oldest") articles.sort((a, b) => compareByPublicationDate(a, b, order))
         matches.push(...articles)
         if (search ? matches.length > limit : matches.length >= limit) {
           return { articles: matches.slice(0, limit), hasMore: search ? true : archive.total > limit, total: search ? undefined : archive.total }

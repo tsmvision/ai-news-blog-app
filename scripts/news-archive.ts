@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises"
 import {
-  articlesPerPart, compareArticles, newsIndexFile, newsPartFilePattern, parseNewsArchive, parseNewsFeed, parseNewsPart,
+  archiveDate, articlesPerPart, compareArticles, compareByPublicationDate, newsIndexFile, newsPartFilePattern, parseNewsArchive, parseNewsFeed, parseNewsPart,
   type Article, type NewsFeed, type NewsGroup, type NewsPart,
 } from "../src/lib/news.ts"
 
@@ -9,30 +9,33 @@ const dataDirectory = new URL("../public/data/", import.meta.url)
 const partsDirectory = new URL("news/", dataDirectory)
 const indexUrl = new URL(newsIndexFile, dataDirectory)
 
-function partFile(articles: Article[], contents: string) {
+function partFile(date: string, contents: string) {
   const hash = createHash("sha256").update(contents).digest("hex").slice(0, 20)
-  return `news/${articles[0].publishedDate}-${hash}.json`
+  return `news/${date}-${hash}.json`
 }
 
 export async function readNewsArchive(): Promise<NewsFeed> {
   const index = parseNewsArchive(JSON.parse(await readFile(indexUrl, "utf8")))
+  const byTime = index.order === "publication-time"
+  const dateFor = byTime ? archiveDate : (article: Article) => article.publishedDate
+  const compare = byTime ? compareArticles : compareByPublicationDate
   const articles: Article[] = []
   for (const group of index.groups) {
     const start = articles.length
     for (const part of group.parts) {
       const contents = await readFile(new URL(part.file, dataDirectory), "utf8")
       const entries = parseNewsPart(JSON.parse(contents), part, index.sample)
-      const expected = partFile(entries, contents)
+      const expected = partFile(dateFor(entries[0]), contents)
       const legacy = expected.replace(/^news\/(\d{4})-\d{2}-\d{2}-/, "news/$1-")
       if (part.file !== expected && part.file !== legacy) throw new Error(`Incorrect date or content hash for ${part.file}.`)
       articles.push(...entries)
     }
-    if (articles[start].publishedDate !== group.newestDate || articles[articles.length - 1].publishedDate !== group.oldestDate) {
+    if (dateFor(articles[start]) !== group.newestDate || dateFor(articles[articles.length - 1]) !== group.oldestDate) {
       throw new Error("News archive date range does not match its articles.")
     }
   }
   const outOfOrder = articles.findIndex((article, index) =>
-    index > 0 && compareArticles(articles[index - 1], article, "newest") > 0,
+    index > 0 && compare(articles[index - 1], article, "newest") > 0,
   )
   if (outOfOrder !== -1) throw new Error(`Article ${outOfOrder + 1} is out of newest-first order.`)
   return parseNewsFeed({ schemaVersion: 1, sample: index.sample, articles })
@@ -43,9 +46,10 @@ export async function writeNewsArchive(feed: NewsFeed) {
   const sorted = articles.sort((a, b) => compareArticles(a, b, "newest"))
   const days = new Map<string, Article[]>()
   for (const article of sorted) {
-    const day = days.get(article.publishedDate)
+    const date = archiveDate(article)
+    const day = days.get(date)
     if (day) day.push(article)
-    else days.set(article.publishedDate, [article])
+    else days.set(date, [article])
   }
 
   const groups: NewsGroup[] = []
@@ -56,18 +60,18 @@ export async function writeNewsArchive(feed: NewsFeed) {
     for (let offset = 0; offset < entries.length; offset += articlesPerPart) {
       const chunk = entries.slice(offset, offset + articlesPerPart)
       const contents = `[\n${chunk.map((article) => JSON.stringify(article)).join(",\n")}\n]\n`
-      const file = partFile(chunk, contents)
+      const file = partFile(archiveDate(chunk[0]), contents)
       contentsByFile.set(file, contents)
       parts.push({ file, count: chunk.length })
     }
-    groups.unshift({ oldestDate: entries[entries.length - 1].publishedDate, newestDate: entries[0].publishedDate, parts })
+    groups.unshift({ oldestDate: archiveDate(entries[entries.length - 1]), newestDate: archiveDate(entries[0]), parts })
   }
 
   // Pack whole days from oldest to newest so late-breaking news does not move older parts.
   let pending: Article[] = []
   for (const day of [...days.values()].reverse()) {
-    const year = day[0].publishedDate.slice(0, 4)
-    if (pending.length + day.length > articlesPerPart || (pending.length > 0 && !pending[0].publishedDate.startsWith(year))) {
+    const year = archiveDate(day[0]).slice(0, 4)
+    if (pending.length + day.length > articlesPerPart || (pending.length > 0 && !archiveDate(pending[0]).startsWith(year))) {
       addGroup(pending)
       pending = []
     }
@@ -76,7 +80,7 @@ export async function writeNewsArchive(feed: NewsFeed) {
   }
   addGroup(pending)
 
-  const index = parseNewsArchive({ schemaVersion: 1, sample, total: articles.length, groups })
+  const index = parseNewsArchive({ schemaVersion: 1, sample, total: articles.length, groups, order: "publication-time" })
   await mkdir(partsDirectory, { recursive: true })
   for (const [file, contents] of contentsByFile) {
     const url = new URL(file, dataDirectory)
