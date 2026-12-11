@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUpRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { compareArticles, filterArticles, formatArticleDate, indexArticles, type Article, type SortOrder } from "@/lib/news"
+import { Button } from "@/components/ui/button"
+import { formatArticleDate, type Article, type NewsArchive, type SortOrder } from "@/lib/news"
+import { createNewsLoader, type NewsResultsPage } from "@/lib/news-loader"
 
 const pageSize = 20
 const numberFormat = new Intl.NumberFormat("en-US")
@@ -40,24 +42,40 @@ function NewsArticle({ article }: { article: Article }) {
   )
 }
 
-function NewsResults({ matches }: { matches: ReturnType<typeof filterArticles> }) {
-  const [limit, setLimit] = useState(pageSize)
+function NewsResults({ read, order, query, total, onRetry }: {
+  read: ReturnType<typeof createNewsLoader>
+  order: SortOrder
+  query: string
+  total: number
+  onRetry: () => void
+}) {
+  const [limit, setLimit] = useState(() => typeof IntersectionObserver === "function" ? pageSize : total)
+  const [result, setResult] = useState<(NewsResultsPage & { limit: number }) | null>(null)
+  const [error, setError] = useState(false)
   const endOfResults = useRef<HTMLDivElement>(null)
-  const count = matches.length
-  const canObserve = typeof IntersectionObserver === "function"
-  const shown = canObserve ? matches.slice(0, limit) : matches
-  const hasMore = shown.length < count
+  const hasMore = result?.hasMore ?? false
+  const loading = !error && result?.limit !== limit
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void read(order, query, limit, controller.signal).then((page) => {
+      if (!controller.signal.aborted) setResult({ ...page, limit })
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(true)
+    })
+    return () => controller.abort()
+  }, [read, order, query, limit])
 
   useEffect(() => {
     const sentinel = endOfResults.current
-    if (!hasMore || !sentinel) return
+    if (loading || error || !hasMore || !sentinel) return
 
     let observing = true
     const observer = new IntersectionObserver((entries) => {
       if (!observing || !entries.some((entry) => entry.isIntersecting)) return
       observing = false
       observer.disconnect()
-      setLimit(Math.min(limit + pageSize, count))
+      setLimit(limit + pageSize)
     }, { rootMargin: "0px 0px 320px 0px" })
 
     observer.observe(sentinel)
@@ -65,35 +83,41 @@ function NewsResults({ matches }: { matches: ReturnType<typeof filterArticles> }
       observing = false
       observer.disconnect()
     }
-  }, [count, hasMore, limit])
+  }, [error, hasMore, limit, loading])
 
-  return (
-    <>
-      <p role="status" className="sr-only">
-        Showing {numberFormat.format(shown.length)} of {numberFormat.format(count)} {count === 1 ? "article" : "articles"}.
-      </p>
-      <div className="divide-y divide-border">
-        {shown.map(({ article }) => <NewsArticle key={article.id} article={article} />)}
-      </div>
-      {hasMore && <div ref={endOfResults} className="h-px" aria-hidden="true" />}
-    </>
-  )
-}
-
-export function NewsList({ articles, order, query }: { articles: Article[]; order: SortOrder; query: string }) {
-  const searchIndex = useMemo(() => indexArticles(articles), [articles])
-  const ordered = useMemo(() => (
-    [...searchIndex].sort((a, b) => compareArticles(a.article, b.article, order))
-  ), [searchIndex, order])
-  const matches = useMemo(() => filterArticles(ordered, query), [ordered, query])
-
-  if (matches.length === 0) {
+  const articles = result?.articles ?? []
+  if (total === 0 || (result && articles.length === 0)) {
     return (
       <p role="status" className="py-7 text-sm text-muted-foreground">
-        {articles.length === 0 ? "No articles have been published yet." : "No matching articles."}
+        {total === 0 ? "No articles have been published yet." : "No matching articles."}
       </p>
     )
   }
 
-  return <NewsResults key={`${order}:${query}`} matches={matches} />
+  return (
+    <>
+      {result && (
+        <p role="status" className="sr-only">
+          Showing {numberFormat.format(articles.length)}{result.total !== undefined && ` of ${numberFormat.format(result.total)}`} {articles.length === 1 ? "article" : "articles"}.
+        </p>
+      )}
+      <div className="divide-y divide-border">
+        {articles.map((article) => <NewsArticle key={article.id} article={article} />)}
+      </div>
+      {loading && <p role="status" className="my-5 text-sm text-muted-foreground">{query ? "Searching articles…" : "Loading articles…"}</p>}
+      {error && (
+        <div className="my-5 space-y-3">
+          <p role="alert" className="text-sm text-muted-foreground">Unable to load articles.</p>
+          <Button type="button" variant="outline" onClick={onRetry}>Try again</Button>
+        </div>
+      )}
+      {hasMore && !error && <div ref={endOfResults} className="h-px" aria-hidden="true" />}
+    </>
+  )
+}
+
+export function NewsList({ archive, order, query, onRetry }: { archive: NewsArchive; order: SortOrder; query: string; onRetry: () => void }) {
+  const read = useMemo(() => createNewsLoader(archive), [archive])
+  const search = useDeferredValue(query.trim())
+  return <NewsResults key={`${order}:${search}`} read={read} order={order} query={search} total={archive.total} onRetry={onRetry} />
 }

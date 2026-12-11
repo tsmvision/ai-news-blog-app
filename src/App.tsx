@@ -3,9 +3,9 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from "lucide-react"
 import { NewsList } from "@/components/NewsList"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { parseNewsFeed, type NewsFeed, type SortOrder } from "@/lib/news"
+import { newsIndexFile, parseNewsArchive, type NewsArchive, type SortOrder } from "@/lib/news"
 
-type FeedState = { status: "loading" | "error" } | { status: "ready"; feed: NewsFeed }
+type FeedState = { status: "loading" | "error" } | { status: "ready"; archive: NewsArchive }
 
 export function App() {
   const [state, setState] = useState<FeedState>({ status: "loading" })
@@ -20,12 +20,13 @@ export function App() {
 
     async function loadNews() {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}data/news.json`, {
+        const response = await fetch(`${import.meta.env.BASE_URL}data/${newsIndexFile}`, {
           signal: controller.signal,
+          cache: "no-cache",
         })
         if (!response.ok) throw new Error(`News feed request failed (${response.status}).`)
-        const feed = parseNewsFeed(await response.json())
-        if (!controller.signal.aborted) setState({ status: "ready", feed })
+        const archive = parseNewsArchive(await response.json())
+        if (!controller.signal.aborted) setState({ status: "ready", archive })
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" })
       }
@@ -83,7 +84,7 @@ export function App() {
             <Button type="button" variant="outline" onClick={retry}>Try again</Button>
           </div>
         )}
-        {state.status === "ready" && <NewsList articles={state.feed.articles} order={order} query={query} />}
+        {state.status === "ready" && <NewsList archive={state.archive} order={order} query={query} onRetry={retry} />}
       </main>
     </div>
   )

@@ -19,6 +19,13 @@ export type NewsFeed = {
 
 export type SortOrder = "newest" | "oldest"
 
+export type NewsPart = { file: string; count: number }
+export type NewsGroup = { oldestDate: string; newestDate: string; parts: NewsPart[] }
+export type NewsArchive = { schemaVersion: 1; sample: boolean; total: number; groups: NewsGroup[] }
+
+export const newsIndexFile = "news-index.json"
+export const articlesPerPart = 100
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
@@ -100,6 +107,48 @@ export function parseNewsFeed(value: unknown): NewsFeed {
   })
 
   return { schemaVersion: 1, sample, articles }
+}
+
+export function parseNewsArchive(value: unknown): NewsArchive {
+  if (!isRecord(value) || value.schemaVersion !== 1 || typeof value.sample !== "boolean"
+    || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0
+    || !Array.isArray(value.groups)) {
+    throw new Error("Expected a version 1 news archive index.")
+  }
+
+  const files = new Set<string>()
+  const groups: NewsGroup[] = []
+  let total = 0
+  for (const group of value.groups) {
+    if (!isRecord(group) || !isPublicationDate(group.oldestDate) || !isPublicationDate(group.newestDate)
+      || group.oldestDate > group.newestDate || !Array.isArray(group.parts) || group.parts.length === 0
+      || (group.parts.length > 1 && group.oldestDate !== group.newestDate)
+      || (groups.length > 0 && groups[groups.length - 1].oldestDate <= group.newestDate)) {
+      throw new Error("News archive groups must have non-overlapping dates in newest-first order.")
+    }
+
+    const parts: NewsPart[] = []
+    for (const part of group.parts) {
+      if (!isRecord(part) || typeof part.file !== "string" || !/^news\/\d{4}-[a-f0-9]{20}\.json$/.test(part.file)
+        || typeof part.count !== "number" || !Number.isInteger(part.count) || part.count < 1
+        || part.count > articlesPerPart || files.has(part.file)) {
+        throw new Error("Invalid or duplicate news archive part.")
+      }
+      files.add(part.file)
+      parts.push({ file: part.file, count: part.count })
+      total += part.count
+    }
+    groups.push({ oldestDate: group.oldestDate, newestDate: group.newestDate, parts })
+  }
+
+  if (total !== value.total) throw new Error("News archive article count is inconsistent.")
+  return { schemaVersion: 1, sample: value.sample, total, groups }
+}
+
+export function parseNewsPart(value: unknown, part: NewsPart, sample: boolean) {
+  const { articles } = parseNewsFeed({ schemaVersion: 1, sample, articles: value })
+  if (articles.length !== part.count) throw new Error("News archive part has the wrong article count.")
+  return articles
 }
 
 function normalize(text: string) {

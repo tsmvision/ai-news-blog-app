@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto"
-import { readFile, rename, writeFile } from "node:fs/promises"
 import { load } from "cheerio"
-import { compareArticles, parseNewsFeed } from "../src/lib/news.ts"
 import { articleText, previewExcerpt } from "./article-excerpt.mjs"
+import { readNewsArchive, writeNewsArchive } from "./news-archive.mjs"
 
 const rssSources = [
   { name: "AI타임스", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry", publicationOffset: "+09:00" },
@@ -28,9 +27,6 @@ const publisherBodies = new Map([
   ["anthropic.com", "article"],
 ])
 const aiTopic = /\b(?:ai|llms?|vlms?|gpt[\w.-]*|chatgpt|claude|copilot|gemini|ollama|openai|anthropic|deepseek|deepmind|qwen|vllm|llama(?:\.cpp)?|machine learning|deep learning|language models?|neural networks?|hugging face)\b|인공지능|생성형|거대언어모델|대규모 언어 모델/i
-
-const feedPath = new URL("../public/data/news.json", import.meta.url)
-const temporaryPath = new URL("news.json.tmp", feedPath)
 
 function plainText(value) {
   return load(value, {}, false).root().text().replace(/\s+/g, " ").trim()
@@ -279,7 +275,7 @@ async function fetchHackerNews() {
 }
 
 async function update() {
-  const feed = parseNewsFeed(JSON.parse(await readFile(feedPath, "utf8")))
+  const feed = await readNewsArchive()
   const backfillTimestamps = process.argv.includes("--backfill-timestamps")
   const backfillExcerpts = process.argv.includes("--backfill-excerpts")
   if (backfillTimestamps && backfillExcerpts) throw new Error("Run each backfill separately.")
@@ -352,22 +348,11 @@ async function update() {
   }
 
   if (successful === 0) throw new Error("All news sources failed.")
-  feed.articles.sort((a, b) => compareArticles(a, b, "newest"))
-  parseNewsFeed(feed)
   const dryRun = process.argv.includes("--dry-run")
   console.log(`${added} new articles, ${backfilled} existing articles updated, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
   if ((added === 0 && backfilled === 0) || dryRun) return
 
-  const output = `{
-  "schemaVersion": ${feed.schemaVersion},
-  "sample": ${feed.sample},
-  "articles": [
-${feed.articles.map((article) => `    ${JSON.stringify(article)}`).join(",\n")}
-  ]
-}
-`
-  await writeFile(temporaryPath, output)
-  await rename(temporaryPath, feedPath)
+  await writeNewsArchive(feed)
 }
 
 try {

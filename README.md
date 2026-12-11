@@ -22,28 +22,24 @@ pnpm run preview          # 빌드 결과 확인
 
 ## 뉴스 데이터
 
-원본은 [`public/data/news.json`](public/data/news.json)입니다. 앱이 이 파일을 정적 자산으로 내려받고 브라우저에서 검색·정렬합니다. 초기 피드는 2026년 5월 22일부터 12월 10일까지 공개된 AI 소식 200건으로 구성되어 있습니다. 모델 출시, 연구 결과, 개발 도구, 인프라, 안전과 정책 소식을 다룹니다.
+[`public/data/news-index.json`](public/data/news-index.json)은 기사 수와 날짜 범위, 파일 목록을 담습니다. 본문 데이터는 [`public/data/news/`](public/data/news/) 아래에 파일당 최대 100건으로 저장합니다. 브라우저는 목록 정보와 현재 화면에 필요한 파일부터 가져오고, 스크롤하거나 검색 결과가 더 필요할 때 다음 파일을 요청합니다. 검색 대상은 제목, 요약, 출처, 카테고리, 태그 전체입니다.
 
-피드에는 `sample: false`를 설정합니다. 각 기사는 다음처럼 제목과 요약을 한 언어로 저장하고, 발행일과 원문 링크를 함께 기록합니다.
+기사 파일은 다음 형식의 객체 배열입니다. `sample` 설정은 목록 파일에 저장합니다.
 
 ```json
-{
-  "schemaVersion": 1,
-  "sample": false,
-  "articles": [
-    {
-      "id": "openai-how-much-water-and-electricity-does-ai-use",
-      "language": "ko",
-      "title": "AI는 물과 전기를 얼마나 사용할까요?",
-      "summary": "OpenAI는 ChatGPT와 Codex 응답에 드는 전력과 물 사용량, 배출량의 추정치와 산정 한계를 공개했다.",
-      "publishedDate": "2026-12-09",
-      "source": "OpenAI",
-      "category": "Infrastructure",
-      "tags": ["OpenAI", "ChatGPT", "Codex"],
-      "url": "https://openai.com/ko-KR/index/how-much-water-and-electricity-does-ai-use/"
-    }
-  ]
-}
+[
+  {
+    "id": "openai-how-much-water-and-electricity-does-ai-use",
+    "language": "ko",
+    "title": "AI는 물과 전기를 얼마나 사용할까요?",
+    "summary": "OpenAI는 ChatGPT와 Codex 응답에 드는 전력과 물 사용량, 배출량의 추정치와 산정 한계를 공개했다.",
+    "publishedDate": "2026-12-09",
+    "source": "OpenAI",
+    "category": "Infrastructure",
+    "tags": ["OpenAI", "ChatGPT", "Codex"],
+    "url": "https://openai.com/ko-KR/index/how-much-water-and-electricity-does-ai-use/"
+  }
+]
 ```
 
 `language`는 `ko` 또는 `en`, 날짜는 `YYYY-MM-DD`, 카테고리 이름은 영어로 입력합니다. 원문 URL은 HTTP(S) 주소를 사용하고 같은 원문은 한 번만 등록합니다. 기사를 수정할 때는 기존 `id`를 유지하세요. `articles`는 발행일 내림차순, 같은 날짜에는 `id` 오름차순으로 저장합니다.
@@ -58,16 +54,16 @@ pnpm run preview          # 빌드 결과 확인
 
 ```bash
 pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
-pnpm run update:news            # 새 기사로 로컬 news.json 갱신
+pnpm run update:news            # 새 기사로 로컬 뉴스 아카이브 갱신
 pnpm run update:news --backfill-timestamps  # 기존 기사의 확인 가능한 발행 시각 보강
 pnpm run update:news --backfill-excerpts    # 접근 가능한 기존 기사의 본문 발췌 보강
 pnpm run check:data             # 갱신 결과 검증
 ```
 
-GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있는 경우에만 `news.json`을 검증한 뒤 커밋하고 즉시 푸시합니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
+GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있으면 아카이브를 검증하고 바뀐 목록과 기사 파일을 커밋한 뒤 즉시 푸시합니다. 파일 이름에는 내용 해시가 들어 있어 변경되지 않은 파일은 브라우저 캐시를 재사용할 수 있습니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
 
-Dot으로 찾은 기사는 같은 형식으로 추가하고 `pnpm run check:data`로 검증할 수 있습니다.
+기사 파일을 생성하거나 수정할 때는 `scripts/news-archive.mjs`의 `writeNewsArchive`를 사용해 목록과 내용 해시를 함께 갱신하고 `pnpm run check:data`로 검증합니다.
 
-이 구조는 정적 호스팅으로 운영할 수 있습니다. 나중에 DB를 도입해도 같은 형식의 `news.json`을 발행하면 프런트엔드 변경 없이 전환할 수 있습니다.
+나중에 DB를 도입하더라도 같은 아카이브 형식으로 내보내면 정적 사이트를 계속 사용할 수 있습니다.
 
 `src/components/ui/`의 shadcn/ui 컴포넌트는 [MIT 라이선스](src/components/ui/LICENSE.md)를 따릅니다.
