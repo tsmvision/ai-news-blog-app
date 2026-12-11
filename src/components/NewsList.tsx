@@ -5,6 +5,7 @@ import { compareArticles, filterArticles, formatArticleDate, indexArticles, type
 
 const pageSize = 20
 const numberFormat = new Intl.NumberFormat("en-US")
+
 function NewsArticle({ article }: { article: Article }) {
   const publishedDate = formatArticleDate(article)
   const dateTime = article.publishedAt ?? article.publishedDate
@@ -25,16 +26,14 @@ function NewsArticle({ article }: { article: Article }) {
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
         <Badge variant="secondary" className="rounded-sm">{article.category}</Badge>
         <span>{article.source}</span>
+        <time lang="en" dateTime={dateTime} className="border-l pl-2.5 tabular-nums">
+          {publishedDate}
+        </time>
       </div>
       <div lang={article.language} className="mt-2 wrap-break-word">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <h3 className="min-w-0 text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
-            {title}
-          </h3>
-          <time lang="en" dateTime={dateTime} className="text-xs text-muted-foreground tabular-nums">
-            {publishedDate}
-          </time>
-        </div>
+        <h3 className="text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
+          {title}
+        </h3>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{article.summary}</p>
       </div>
     </article>
