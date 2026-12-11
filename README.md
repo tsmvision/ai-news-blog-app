@@ -48,11 +48,19 @@ pnpm run preview          # 빌드 결과 확인
 
 `language`는 `ko` 또는 `en`, 날짜는 `YYYY-MM-DD`, 카테고리 이름은 영어로 입력합니다. 원문 URL은 HTTP(S) 주소를 사용하고 같은 원문은 한 번만 등록합니다. 기사를 수정할 때는 기존 `id`를 유지하세요. `articles`는 발행일 내림차순, 같은 날짜에는 `id` 오름차순으로 저장합니다.
 
-## Dot으로 업데이트하고 발행하기
+## RSS로 자동 업데이트하기
 
-1. Dot이 찾은 기사 중 발행할 항목을 고르고, 원문 URL이 이미 있으면 기존 항목을 갱신합니다.
-2. 새 항목을 추가한 뒤 저장 순서를 맞추고 `pnpm run check:data`를 실행합니다.
-3. 데이터가 달라졌을 때 `public/data/news.json` 변경을 커밋합니다. GitHub Pages를 사용한다면 배포 워크플로에서 `pnpm install --frozen-lockfile`과 `pnpm run build`를 실행해 `dist/`를 배포하세요.
+[Update news from RSS](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. OpenAI, Google DeepMind, Hugging Face, TechCrunch AI, AI타임스, arXiv cs.AI가 각 RSS 응답에서 제공하는 항목을 모두 읽습니다. 발행일과 제목, 원문 URL이 유효한 항목을 가져오고, 요약에는 RSS 설명의 짧은 발췌를 사용합니다. 기존 원문과 중복되는 항목은 건너뜁니다.
+
+```bash
+pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
+pnpm run update:news            # 새 기사로 로컬 news.json 갱신
+pnpm run check:data             # 갱신 결과 검증
+```
+
+GitHub의 **Actions → Update news from RSS → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있는 경우에만 `news.json`을 검증한 뒤 커밋하고 즉시 푸시합니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
+
+Dot으로 찾은 기사는 같은 형식으로 추가하고 `pnpm run check:data`로 검증할 수 있습니다.
 
 이 구조는 정적 호스팅으로 운영할 수 있습니다. 나중에 DB를 도입해도 같은 형식의 `news.json`을 발행하면 프런트엔드 변경 없이 전환할 수 있습니다.
 

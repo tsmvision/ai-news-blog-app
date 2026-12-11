@@ -1,0 +1,70 @@
+name: Update news from RSS
+
+on:
+  schedule:
+    - cron: "7-57/10 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/update-news-rss.yml
+      - scripts/update-news-rss.mjs
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check feeds without publishing changes
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-news-rss
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+
+      - name: Preview feed changes
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: pnpm run update:news --dry-run
+
+      - name: Update and publish news.json
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          for attempt in 1 2 3; do
+            base=$(git rev-parse HEAD)
+            pnpm run update:news
+            pnpm run check:data
+            if git diff --quiet -- public/data/news.json; then
+              exit 0
+            fi
+
+            git add -- public/data/news.json
+            git commit -m 'Update AI news from RSS'
+            if git push origin HEAD:refs/heads/main; then
+              exit 0
+            fi
+
+            git fetch origin main
+            if [ "$(git rev-parse FETCH_HEAD)" = "$base" ] || [ "$attempt" = 3 ]; then
+              exit 1
+            fi
+            git reset --hard FETCH_HEAD
+            pnpm install --frozen-lockfile
+          done
