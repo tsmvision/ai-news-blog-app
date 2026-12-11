@@ -4,17 +4,17 @@ import { articleText, previewExcerpt } from "./article-excerpt.mjs"
 import { readNewsArchive, writeNewsArchive } from "./news-archive.mjs"
 
 const rssSources = [
-  { name: "AI타임스", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry", publicationOffset: "+09:00" },
+  { name: "AI Times", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry", publicationOffset: "+09:00" },
   { name: "OpenAI", url: "https://openai.com/news/rss.xml", language: "en", category: "Product" },
   { name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", language: "en", category: "Research" },
   { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", language: "en", category: "Dev tools" },
   { name: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/", language: "en", category: "Industry" },
   { name: "arXiv", url: "https://rss.arxiv.org/rss/cs.AI", language: "en", category: "Research", calendarDateOnly: true },
-  { name: "지디넷코리아", url: "https://feeds.feedburner.com/zdkorea", language: "ko", category: "Industry", aiOnly: true },
+  { name: "ZDNet Korea", url: "https://feeds.feedburner.com/zdkorea", language: "ko", category: "Industry", aiOnly: true },
 ]
 
 const anthropic = { name: "Anthropic", language: "en", category: "Product" }
-const zdnet = { name: "지디넷코리아", language: "ko", category: "Industry" }
+const zdnet = { name: "ZDNet Korea", language: "ko", category: "Industry" }
 const hackerNews = { name: "Hacker News", language: "en", category: "Dev tools" }
 const publisherBodies = new Map([
   ["aitimes.com", "#article-view-content-div"],
@@ -73,9 +73,9 @@ function publicationTimestamp(value, source) {
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
 }
 
-function feedExcerpt(value, language) {
+function feedExcerpt(value) {
   const description = value.replace(/^arXiv:\S+ Announce Type: .*? Abstract:\s*/i, "")
-  if (!description) return language === "ko" ? "원문에서 내용을 확인하세요." : "Read the original article for details."
+  if (!description) return "Read the original article for details."
   return previewExcerpt(description)
 }
 
@@ -93,7 +93,7 @@ function makeArticle(source, { title, description = "", date = "", link, tags = 
       id: `rss-${createHash("sha256").update(key).digest("hex").slice(0, 24)}`,
       language,
       title,
-      summary: feedExcerpt(description, language),
+      summary: feedExcerpt(description),
       publishedDate,
       source: source.name,
       category: source.category,
@@ -296,7 +296,7 @@ async function update() {
   }
   const sources = [
     ...rssSources.map((source) => [source.name, fetchRss(source, needsExcerpt)]),
-    ["지디넷코리아 AI 목록", fetchZdnet(knownPageUrls)],
+    ["ZDNet Korea AI news list", fetchZdnet(knownPageUrls)],
     [anthropic.name, fetchAnthropic(knownPageUrls)],
     [hackerNews.name, fetchHackerNews()],
   ]

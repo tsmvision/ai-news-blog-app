@@ -1,69 +1,67 @@
 # AI Brief
 
-한국어와 영어 AI 뉴스를 한 목록에서 읽는 React SPA입니다. UI는 영어로 표시하고, 기사 제목과 요약은 각 기사의 언어를 그대로 표시합니다. Vite, TypeScript, Tailwind CSS, shadcn/ui를 사용합니다.
+AI Brief is a React single-page app for AI news in English and Korean. The interface is in English, and each story keeps its title and excerpt in the source language. The app uses Vite, TypeScript, Tailwind CSS, and shadcn/ui.
 
-## 로컬 실행
+## Run locally
 
-Node.js 22.18 이상과 pnpm 10.34.10이 필요합니다. pnpm 버전은 `package.json`의 `packageManager`에 명시되어 있습니다. [pnpm 설치 가이드](https://pnpm.io/installation)
+Use Node.js 22.18 or newer and pnpm 10.34.10. The `packageManager` field in `package.json` specifies the pnpm version. [pnpm installation guide](https://pnpm.io/installation)
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-터미널에 표시된 로컬 주소에서 확인할 수 있습니다. 검색창에 `추론`, `Copilot`, `GPT-6.2`를 입력해 보세요. 제목, 요약, 출처, 카테고리, 태그를 검색합니다. 기사 제목을 클릭하면 원문이 브라우저의 새 탭에서 열립니다. 기본 정렬은 최신순(내림차순)입니다. `AI Brief` 왼쪽 정렬 아이콘을 누를 때마다 오래된순(오름차순)과 최신순이 바로 전환됩니다. 목록 끝에 가까워지면 다음 기사 20개가 자동으로 표시되며, 검색어나 정렬 순서를 바꾸면 첫 20개부터 다시 표시됩니다.
+Open the URL printed in your terminal. Search matches titles, excerpts, sources, categories, and tags. Click a headline to open the original article in a new tab. The feed starts with the newest articles. Use the sort button next to **AI Brief** to switch between newest and oldest first. The list loads 20 more results as you scroll and returns to the first 20 when you change the search or sort order.
 
 ```bash
-pnpm run check:data       # JSON 형식, 중복, 저장 순서 확인
-pnpm run check            # TypeScript와 뉴스 데이터 검증
-pnpm run build            # 검증 후 dist/ 생성
-pnpm run preview          # 빌드 결과 확인
+pnpm run check:data  # Validate JSON, duplicates, and article order
+pnpm run check       # Run TypeScript and data checks
+pnpm run build       # Run checks and build dist/
+pnpm run preview     # Preview the production build
 ```
 
-## 뉴스 데이터
+## News archive
 
-[`public/data/news-index.json`](public/data/news-index.json)은 기사 수와 날짜 범위, 파일 목록을 담습니다. 본문 데이터는 [`public/data/news/`](public/data/news/) 아래에 파일당 최대 100건으로 저장합니다. 브라우저는 목록 정보와 현재 화면에 필요한 파일부터 가져오고, 스크롤하거나 검색 결과가 더 필요할 때 다음 파일을 요청합니다. 검색 대상은 제목, 요약, 출처, 카테고리, 태그 전체입니다.
+[`public/data/news-index.json`](public/data/news-index.json) lists the article count, date ranges, and data files. The archive stores up to 100 articles per file under [`public/data/news/`](public/data/news/). The browser starts with the index and the files needed for the first results. It requests more files as you scroll or as a search needs more results.
 
-기사 파일은 다음 형식의 객체 배열입니다. `sample` 설정은 목록 파일에 저장합니다.
+Each article file contains an array of records like the one below. The index stores the `sample` flag.
 
 ```json
 [
   {
-    "id": "openai-how-much-water-and-electricity-does-ai-use",
-    "language": "ko",
-    "title": "AI는 물과 전기를 얼마나 사용할까요?",
-    "summary": "OpenAI는 ChatGPT와 Codex 응답에 드는 전력과 물 사용량, 배출량의 추정치와 산정 한계를 공개했다.",
+    "id": "openai-mazda-openai-automotive-design-astra",
+    "language": "en",
+    "title": "How Mazda and OpenAI are rethinking automotive design with Astra",
+    "summary": "Mazda is testing AI agents to explore vehicle design ideas, including simulated collisions and airflow.",
     "publishedDate": "2026-12-09",
     "source": "OpenAI",
-    "category": "Infrastructure",
-    "tags": ["OpenAI", "ChatGPT", "Codex"],
-    "url": "https://openai.com/ko-KR/index/how-much-water-and-electricity-does-ai-use/"
+    "category": "Industry",
+    "tags": ["OpenAI", "agents"],
+    "url": "https://openai.com/index/mazda-openai-automotive-design-astra/"
   }
 ]
 ```
 
-`language`는 `ko` 또는 `en`, 날짜는 `YYYY-MM-DD`, 카테고리 이름은 영어로 입력합니다. 원문 URL은 HTTP(S) 주소를 사용하고 같은 원문은 한 번만 등록합니다. 기사를 수정할 때는 기존 `id`를 유지하세요. `articles`는 발행일 내림차순, 같은 날짜에는 `id` 오름차순으로 저장합니다.
+Set `language` to `en` or `ko`, use `YYYY-MM-DD` for `publishedDate`, and write category names in English. Use the original HTTP(S) article URL and keep a single entry per article. Preserve an article's `id` when you edit it. The archive stores articles by date from newest to oldest and breaks ties by `id` in ascending order.
 
-발행 시각을 확인할 수 있으면 `publishedAt`에 UTC ISO 8601 시각을 저장합니다. 사이트는 이 시각을 브라우저 시간대로 바꿔 제목 위의 카테고리·출처와 같은 줄에 표시합니다. 발행 시각 없이 `publishedDate`만 있는 기사는 출처의 날짜를 그대로 표시합니다.
+When the publication time is available, store it as a UTC ISO 8601 timestamp in `publishedAt`. The app displays the date in the browser's time zone in the metadata row above the headline. If the source gives only a calendar date, the app displays that date as supplied.
 
-## 뉴스 자동 업데이트하기
+## Automated collection
 
-[Update AI news](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. 기존 RSS 6곳에 지디넷코리아 RSS와 인공지능 기사 목록, Anthropic 사이트맵의 뉴스룸 기사, Hacker News 검색 API를 더해 수집합니다. RSS와 공개 기사 목록은 제공되는 항목을 모두 확인합니다. Hacker News는 API가 반환하는 최신 최대 1,000건에서 AI 관련 외부 링크를 선별합니다. 지디넷코리아 전체 RSS에서도 AI 관련 기사를 선별합니다.
+The [Update AI news](.github/workflows/update-news-rss.yml) workflow is configured to run every 10 minutes on GitHub Actions. It reads RSS feeds from AI Times, OpenAI, Google DeepMind, Hugging Face, TechCrunch, arXiv, and ZDNet Korea. It also reads ZDNet Korea's AI news list and Anthropic's newsroom sitemap. For Hacker News, it examines up to 1,000 recent posts and selects AI-related links to original articles.
 
-발행일과 제목, 원문 URL이 유효한 항목을 가져옵니다. `summary`는 광고, 메뉴 등을 제외한 기사 본문의 첫 500자이며, 본문이 더 길면 `...`를 붙입니다. 본문을 읽을 수 없는 경우 RSS 등 출처가 제공하는 설명으로 대체합니다. 기존 원문과 중복되는 항목은 건너뛰고, 사이트가 접근을 거절하거나 요청을 제한하면 해당 소스의 추가 요청을 멈춥니다. Reddit r/LocalLLaMA는 공개 RSS 접근이 확인되지 않아 현재 수집에 포함하지 않습니다.
+The collector requires a valid publication date, title, and original URL. It removes elements such as menus and ads, then saves up to the first 500 characters of the article body, adding `...` when the text continues. If the body is unavailable, it uses the source description when available. It skips duplicate articles and stops requesting pages from a publisher that rejects or rate-limits requests.
 
 ```bash
-pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
-pnpm run update:news            # 새 기사로 로컬 뉴스 아카이브 갱신
-pnpm run update:news --backfill-timestamps  # 기존 기사의 확인 가능한 발행 시각 보강
-pnpm run update:news --backfill-excerpts    # 접근 가능한 기존 기사의 본문 발췌 보강
-pnpm run check:data             # 갱신 결과 검증
+pnpm run update:news --dry-run              # Check sources without writing files
+pnpm run update:news                        # Add new articles to the local archive
+pnpm run update:news --backfill-timestamps   # Fill in verified publication times
+pnpm run update:news --backfill-excerpts     # Refresh excerpts from accessible articles
+pnpm run check:data                         # Validate the updated archive
 ```
 
-GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있으면 아카이브를 검증하고 바뀐 목록과 기사 파일을 커밋한 뒤 즉시 푸시합니다. 기사 파일명은 `YYYY-MM-DD-<내용 해시>.json` 형식이며, 날짜는 해당 파일에서 가장 최신 기사 발행일입니다. 변경되지 않은 파일은 브라우저 캐시를 재사용할 수 있습니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
+To run the workflow manually, open **Actions → Update AI news → Run workflow**. The `dry_run` option is enabled by default and logs results without publishing. When the scheduled workflow finds new articles, it validates the archive, commits the changed files, and immediately pushes to `main`. The repository's branch rules must permit that push.
 
-기사 파일을 생성하거나 수정할 때는 `scripts/news-archive.mjs`의 `writeNewsArchive`를 사용해 목록과 내용 해시를 함께 갱신하고 `pnpm run check:data`로 검증합니다.
+Article filenames follow `YYYY-MM-DD-<content-hash>.json`. The date is the newest publication date in the file, and the hash lets browsers reuse cached copies of unchanged files. Use `writeNewsArchive` in [`scripts/news-archive.mjs`](scripts/news-archive.mjs) to regenerate the files and index together, then run `pnpm run check:data`. A future database can continue to export the same archive format for the static site.
 
-나중에 DB를 도입하더라도 같은 아카이브 형식으로 내보내면 정적 사이트를 계속 사용할 수 있습니다.
-
-`src/components/ui/`의 shadcn/ui 컴포넌트는 [MIT 라이선스](src/components/ui/LICENSE.md)를 따릅니다.
+The shadcn/ui components in `src/components/ui/` are distributed under the [MIT license](src/components/ui/LICENSE.md).
