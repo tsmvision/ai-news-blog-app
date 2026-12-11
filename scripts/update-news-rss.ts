@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { load } from "cheerio"
 import { isRecord, type Article } from "../src/lib/news.ts"
 import { articleText, previewExcerpt } from "./article-excerpt.ts"
+import { fetchLinkedExcerpt } from "./hacker-news-excerpts.ts"
 import { readNewsArchive, writeNewsArchive } from "./news-archive.ts"
 
 type Source = {
@@ -32,6 +33,7 @@ const rssSources: RssSource[] = [
 const anthropic: Source = { name: "Anthropic", language: "en", category: "Product" }
 const zdnet: Source = { name: "ZDNet Korea", language: "ko", category: "Industry" }
 const hackerNews: Source = { name: "Hacker News", language: "en", category: "Dev tools" }
+const missingExcerpt = "Read the original article for details."
 const publisherBodies = new Map([
   ["aitimes.com", "#article-view-content-div"],
   ["openai.com", "article"],
@@ -91,7 +93,7 @@ function publicationTimestamp(value: string, source: Source) {
 
 function feedExcerpt(value: string) {
   const description = value.replace(/^arXiv:\S+ Announce Type: .*? Abstract:\s*/i, "")
-  if (!description) return "Read the original article for details."
+  if (!description) return missingExcerpt
   return previewExcerpt(description)
 }
 
@@ -280,7 +282,13 @@ async function fetchZdnet(knownUrls: Set<string>) {
   return collectArticlePages(zdnet, links, knownUrls)
 }
 
-async function fetchHackerNews(): Promise<SourceResult> {
+async function enrichHackerNews(article: Article & { url: string }): Promise<PageResult> {
+  const summary = await fetchLinkedExcerpt(article.url)
+  if (summary) article.summary = summary
+  return {}
+}
+
+async function fetchHackerNews(needsExcerpt: (entry: Candidate) => boolean): Promise<SourceResult> {
   const url = "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=1000"
   const payload: unknown = JSON.parse(await getText(url, "application/json"))
   if (!isRecord(payload) || !Array.isArray(payload.hits)) throw new Error("Expected the latest Hacker News stories.")
@@ -306,11 +314,24 @@ async function fetchHackerNews(): Promise<SourceResult> {
     })
     if (candidate) articles.push(candidate)
   }
+  const linkedArticles = articles.filter(needsExcerpt).map(({ article }) => article)
+  await readArticleBatches(hackerNews.name, linkedArticles, enrichHackerNews)
   return { count: hits.length, articles, skipped }
 }
 
 async function update() {
   const feed = await readNewsArchive()
+  const dryRun = process.argv.includes("--dry-run")
+  if (process.argv.includes("--backfill-hn-excerpts")) {
+    const missing = feed.articles.filter((article): article is Article & { url: string } =>
+      article.source === hackerNews.name && article.url !== null && article.summary === missingExcerpt,
+    )
+    await readArticleBatches(hackerNews.name, missing, enrichHackerNews)
+    const refreshed = missing.filter((article) => article.summary !== missingExcerpt).length
+    console.log(`${hackerNews.name}: ${refreshed} linked excerpts added, ${missing.length - refreshed} unavailable${dryRun ? " (dry run)" : ""}.`)
+    if (refreshed > 0 && !dryRun) await writeNewsArchive(feed)
+    return
+  }
   const backfillTimestamps = process.argv.includes("--backfill-timestamps")
   const backfillExcerpts = process.argv.includes("--backfill-excerpts")
   if (backfillTimestamps && backfillExcerpts) throw new Error("Run each backfill separately.")
@@ -333,7 +354,7 @@ async function update() {
     ...rssSources.map((source) => ({ name: source.name, run: fetchRss(source, needsExcerpt) })),
     { name: "ZDNet Korea AI news list", run: fetchZdnet(knownPageUrls) },
     { name: anthropic.name, run: fetchAnthropic(knownPageUrls) },
-    { name: hackerNews.name, run: fetchHackerNews() },
+    { name: hackerNews.name, run: fetchHackerNews((entry) => !isBackfill && !urls.has(entry.key)) },
   ]
   const results = await Promise.allSettled(sources.map(({ run }) => run))
   let added = 0
@@ -383,7 +404,6 @@ async function update() {
   }
 
   if (successful === 0) throw new Error("All news sources failed.")
-  const dryRun = process.argv.includes("--dry-run")
   console.log(`${added} new articles, ${backfilled} existing articles updated, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
   if ((added === 0 && backfilled === 0) || dryRun) return
 

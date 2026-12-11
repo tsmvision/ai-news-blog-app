@@ -50,13 +50,14 @@ When the publication time is available, store it as a UTC ISO 8601 timestamp in 
 
 The [Update AI news](.github/workflows/update-news-rss.yml) workflow is configured to run every 10 minutes on GitHub Actions. It reads RSS feeds from AI Times, OpenAI, Google DeepMind, Hugging Face, TechCrunch, arXiv, and ZDNet Korea. It also reads ZDNet Korea's AI news list and Anthropic's newsroom sitemap. For Hacker News, it examines up to 1,000 recent posts and selects AI-related links to original articles.
 
-The collector requires a valid publication date, title, and original URL. It removes elements such as menus and ads, then saves up to the first 500 characters of the article body, adding `...` when the text continues. If the body is unavailable, it uses the source description when available. It skips duplicate articles and stops requesting pages from a publisher that rejects or rate-limits requests.
+The collector requires a valid publication date, title, and original URL. It removes elements such as menus and ads, then saves up to the first 500 characters of the article body, adding `...` when the text continues. For Hacker News links it reads the original public page and uses its description when the body is unavailable. If the linked page is unavailable, the collector uses the Hacker News post text when provided. It skips duplicate articles and respects publisher access limits.
 
 ```bash
 pnpm run update:news --dry-run              # Check sources without writing files
 pnpm run update:news                        # Add new articles to the local archive
 pnpm run update:news --backfill-timestamps   # Fill in verified publication times
 pnpm run update:news --backfill-excerpts     # Refresh excerpts from accessible articles
+pnpm run update:news --backfill-hn-excerpts  # Fill missing Hacker News excerpts from original links
 pnpm run check:data                         # Validate the updated archive
 ```
 

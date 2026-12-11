@@ -11,6 +11,7 @@ on:
       - scripts/article-excerpt.ts
       - scripts/news-archive.ts
       - scripts/check-news.ts
+      - scripts/hacker-news-excerpts.ts
   workflow_dispatch:
     inputs:
       dry_run:
