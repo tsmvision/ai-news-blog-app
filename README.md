@@ -48,9 +48,11 @@ pnpm run preview          # 빌드 결과 확인
 
 `language`는 `ko` 또는 `en`, 날짜는 `YYYY-MM-DD`, 카테고리 이름은 영어로 입력합니다. 원문 URL은 HTTP(S) 주소를 사용하고 같은 원문은 한 번만 등록합니다. 기사를 수정할 때는 기존 `id`를 유지하세요. `articles`는 발행일 내림차순, 같은 날짜에는 `id` 오름차순으로 저장합니다.
 
-## RSS로 자동 업데이트하기
+## 뉴스 자동 업데이트하기
 
-[Update news from RSS](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. OpenAI, Google DeepMind, Hugging Face, TechCrunch AI, AI타임스, arXiv cs.AI가 각 RSS 응답에서 제공하는 항목을 모두 읽습니다. 발행일과 제목, 원문 URL이 유효한 항목을 가져오고, 요약에는 RSS 설명의 짧은 발췌를 사용합니다. 기존 원문과 중복되는 항목은 건너뜁니다.
+[Update AI news](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. 기존 RSS 6곳에 지디넷코리아 RSS와 인공지능 기사 목록, Anthropic 사이트맵의 뉴스룸 기사, Hacker News 검색 API를 더해 수집합니다. RSS와 공개 기사 목록은 제공되는 항목을 모두 확인합니다. Hacker News는 API가 반환하는 최신 최대 1,000건에서 AI 관련 외부 링크를 선별합니다. 지디넷코리아 전체 RSS에서도 AI 관련 기사를 선별합니다.
+
+발행일과 제목, 원문 URL이 유효한 항목을 가져오고, 요약에는 출처가 제공하는 짧은 설명을 사용합니다. 기존 원문과 중복되는 항목은 건너뜁니다. Anthropic과 지디넷코리아의 기사 페이지는 새 링크만 요청하며, 사이트가 접근을 거절하거나 요청을 제한하면 해당 소스의 추가 요청을 멈춥니다. Reddit r/LocalLLaMA는 공개 RSS 접근이 확인되지 않아 현재 수집에 포함하지 않습니다.
 
 ```bash
 pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
@@ -58,7 +60,7 @@ pnpm run update:news            # 새 기사로 로컬 news.json 갱신
 pnpm run check:data             # 갱신 결과 검증
 ```
 
-GitHub의 **Actions → Update news from RSS → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있는 경우에만 `news.json`을 검증한 뒤 커밋하고 즉시 푸시합니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
+GitHub의 **Actions → Update AI news → Run workflow**에서 수동 실행할 수 있습니다. 기본값인 `dry_run`은 수집 결과만 기록합니다. 예약 실행은 `main`에서 실행하며, 새 기사가 있는 경우에만 `news.json`을 검증한 뒤 커밋하고 즉시 푸시합니다. 저장소의 브랜치 규칙에서 이 워크플로의 푸시를 허용해야 합니다.
 
 Dot으로 찾은 기사는 같은 형식으로 추가하고 `pnpm run check:data`로 검증할 수 있습니다.
 

@@ -1,4 +1,4 @@
-name: Update news from RSS
+name: Update AI news
 
 on:
   schedule:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Check feeds without publishing changes
+        description: Check news sources without publishing changes
         type: boolean
         default: true
 
@@ -26,7 +26,7 @@ jobs:
   update:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,7 +37,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
 
-      - name: Preview feed changes
+      - name: Preview news changes
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         run: pnpm run update:news --dry-run
 
@@ -56,7 +56,7 @@ jobs:
             fi
 
             git add -- public/data/news.json
-            git commit -m 'Update AI news from RSS'
+            git commit -m 'Update AI news from sources'
             if git push origin HEAD:refs/heads/main; then
               exit 0
             fi
