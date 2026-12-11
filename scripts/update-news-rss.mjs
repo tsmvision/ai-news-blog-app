@@ -4,12 +4,12 @@ import { load } from "cheerio"
 import { compareArticles, parseNewsFeed } from "../src/lib/news.ts"
 
 const rssSources = [
-  { name: "AI타임스", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry" },
+  { name: "AI타임스", url: "https://www.aitimes.com/rss/allArticle.xml", language: "ko", category: "Industry", publicationOffset: "+09:00" },
   { name: "OpenAI", url: "https://openai.com/news/rss.xml", language: "en", category: "Product" },
   { name: "Google DeepMind", url: "https://deepmind.google/blog/rss.xml", language: "en", category: "Research" },
   { name: "Hugging Face Blog", url: "https://huggingface.co/blog/feed.xml", language: "en", category: "Dev tools" },
   { name: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/", language: "en", category: "Industry" },
-  { name: "arXiv", url: "https://rss.arxiv.org/rss/cs.AI", language: "en", category: "Research" },
+  { name: "arXiv", url: "https://rss.arxiv.org/rss/cs.AI", language: "en", category: "Research", calendarDateOnly: true },
   { name: "지디넷코리아", url: "https://feeds.feedburner.com/zdkorea", language: "ko", category: "Industry", aiOnly: true },
 ]
 
@@ -37,13 +37,13 @@ function articleUrl(value) {
   return url
 }
 
-function articleKey(value) {
+function articleKey(value, collapseVariants = true) {
   const url = articleUrl(value)
   url.searchParams.sort()
   const host = url.hostname.replace(/^www\./, "")
   let path = url.pathname.replace(/\/+$/, "")
-  if (host === "openai.com") path = path.replace(/^\/[a-z]{2}(?:-[a-z]{2})?(?=\/index\/)/i, "")
-  if (host === "arxiv.org" && path.startsWith("/abs/")) path = path.replace(/v\d+$/, "")
+  if (collapseVariants && host === "openai.com") path = path.replace(/^\/[a-z]{2}(?:-[a-z]{2})?(?=\/index\/)/i, "")
+  if (collapseVariants && host === "arxiv.org" && path.startsWith("/abs/")) path = path.replace(/v\d+$/, "")
   return `${host}${url.port ? `:${url.port}` : ""}${path}${url.search}`
 }
 
@@ -53,6 +53,17 @@ function publicationDate(value) {
   if (!Number.isFinite(date.getTime())) return null
   const isoDate = date.toISOString().slice(0, 10)
   return !localDate || localDate === isoDate ? isoDate : null
+}
+
+function publicationTimestamp(value, source) {
+  if (source.calendarDateOnly) return undefined
+  const hasOffset = /\d{2}:\d{2}.*(?:Z|GMT|UTC|[+-]\d{2}:?\d{2})$/i.test(value)
+  const localTime = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(value)
+  const timestamp = hasOffset ? value : localTime && source.publicationOffset
+    ? `${value.replace(" ", "T")}${source.publicationOffset}`
+    : ""
+  const date = new Date(timestamp)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
 }
 
 function feedExcerpt(value, language) {
@@ -82,6 +93,7 @@ function makeArticle(source, { title, description = "", date = "", link, tags = 
       category: source.category,
       tags,
       url: articleUrl(link).href,
+      publishedAt: publicationTimestamp(date, source),
     },
   }
 }
@@ -141,12 +153,16 @@ async function fetchArticlePage(source, link) {
       return []
     }
   }).find((entry) => entry?.datePublished && entry?.headline)
+  const published = details?.datePublished ?? meta("article:published_time") ?? ""
+  const visibleDate = $("time[datetime]").first().attr("datetime")
+  const isCalendarDate = visibleDate && /^\d{4}-\d{2}-\d{2}$/.test(visibleDate)
+    && /^T00:00:00(?:\.0+)?Z$/.test(published.slice(10)) && published.startsWith(visibleDate)
   return {
     article: makeArticle(source, {
       link,
       title: plainText(details?.headline ?? meta("og:title") ?? ""),
       description: plainText(details?.description ?? meta("og:description") ?? ""),
-      date: details?.datePublished ?? meta("article:published_time"),
+      date: isCalendarDate ? visibleDate : published,
     }),
   }
 }
@@ -207,16 +223,23 @@ async function fetchHackerNews() {
 
 async function update() {
   const feed = parseNewsFeed(JSON.parse(await readFile(feedPath, "utf8")))
+  const backfillTimestamps = process.argv.includes("--backfill-timestamps")
   const ids = new Set(feed.articles.map((article) => article.id))
   const urls = new Set(feed.articles.flatMap((article) => article.url ? [articleKey(article.url)] : []))
+  const articlesByOriginalUrl = new Map(feed.articles.flatMap((article) => article.url
+    ? [[articleKey(article.url, false), article]] : []))
+  const knownPageUrls = backfillTimestamps
+    ? new Set(feed.articles.flatMap((article) => article.url && article.publishedAt ? [articleKey(article.url)] : []))
+    : urls
   const sources = [
     ...rssSources.map((source) => [source.name, fetchRss(source)]),
-    ["지디넷코리아 AI 목록", fetchZdnet(urls)],
-    [anthropic.name, fetchAnthropic(urls)],
+    ["지디넷코리아 AI 목록", fetchZdnet(knownPageUrls)],
+    [anthropic.name, fetchAnthropic(knownPageUrls)],
     [hackerNews.name, fetchHackerNews()],
   ]
   const results = await Promise.allSettled(sources.map(([, result]) => result))
   let added = 0
+  let backfilled = 0
   let successful = 0
 
   for (const [index, result] of results.entries()) {
@@ -229,7 +252,17 @@ async function update() {
     successful += 1
     const { count, articles, duplicates = 0, skipped = 0 } = result.value
     let addedFromSource = 0
+    let backfilledFromSource = 0
     for (const { key, article } of articles) {
+      if (backfillTimestamps) {
+        const existing = articlesByOriginalUrl.get(articleKey(article.url, false))
+        if (existing && !existing.publishedAt && article.publishedAt
+          && (article.source !== hackerNews.name || existing.source === hackerNews.name)) {
+          existing.publishedAt = article.publishedAt
+          backfilledFromSource += 1
+        }
+        continue
+      }
       if (urls.has(key) || ids.has(article.id)) continue
       urls.add(key)
       ids.add(article.id)
@@ -237,16 +270,21 @@ async function update() {
       addedFromSource += 1
     }
     added += addedFromSource
+    backfilled += backfilledFromSource
     const unavailable = count - articles.length - duplicates - skipped
-    console.log(`${name}: ${count} read, ${skipped} skipped, ${unavailable} unavailable, ${duplicates + articles.length - addedFromSource} duplicates, ${addedFromSource} new`)
+    if (backfillTimestamps) {
+      console.log(`${name}: ${backfilledFromSource} timestamps restored`)
+    } else {
+      console.log(`${name}: ${count} read, ${skipped} skipped, ${unavailable} unavailable, ${duplicates + articles.length - addedFromSource} duplicates, ${addedFromSource} new`)
+    }
   }
 
   if (successful === 0) throw new Error("All news sources failed.")
   feed.articles.sort((a, b) => compareArticles(a, b, "newest"))
   parseNewsFeed(feed)
   const dryRun = process.argv.includes("--dry-run")
-  console.log(`${added} new articles, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
-  if (added === 0 || dryRun) return
+  console.log(`${added} new articles, ${backfilled} timestamps restored, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
+  if ((added === 0 && backfilled === 0) || dryRun) return
 
   const output = `{
   "schemaVersion": ${feed.schemaVersion},

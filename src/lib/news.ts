@@ -4,6 +4,7 @@ export type Article = {
   title: string
   summary: string
   publishedDate: string
+  publishedAt?: string
   source: string
   category: string
   tags: string[]
@@ -32,6 +33,15 @@ function isPublicationDate(value: unknown): value is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
+const calendarDateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
+const localDateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" })
+
+export function formatArticleDate({ publishedAt, publishedDate }: Pick<Article, "publishedAt" | "publishedDate">) {
+  return publishedAt
+    ? localDateFormat.format(new Date(publishedAt))
+    : calendarDateFormat.format(new Date(publishedDate))
+}
+
 function canonicalUrl(value: string) {
   const url = new URL(value)
   if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
@@ -43,19 +53,25 @@ function canonicalUrl(value: string) {
 
 function readArticle(value: unknown, sample: boolean): Article {
   if (!isRecord(value)) throw new Error("Expected an article object.")
-  const { id, language, title, summary, publishedDate, source, category, tags, url } = value
+  const { id, language, title, summary, publishedDate, publishedAt, source, category, tags, url } = value
 
   if (!isText(id) || !isText(title) || !isText(summary) || !isText(source) || !isText(category)) {
     throw new Error("Article ID, title, summary, source, and category must be non-empty strings.")
   }
   if (language !== "ko" && language !== "en") throw new Error('Language must be "ko" or "en".')
   if (!isPublicationDate(publishedDate)) throw new Error("Publication date must be a valid YYYY-MM-DD date.")
+  if (publishedAt !== undefined) {
+    const timestamp = typeof publishedAt === "string" ? new Date(publishedAt) : null
+    if (!timestamp || !Number.isFinite(timestamp.getTime()) || timestamp.toISOString() !== publishedAt) {
+      throw new Error("Publication timestamp must be a UTC ISO 8601 timestamp with milliseconds.")
+    }
+  }
   if (!Array.isArray(tags) || !tags.every(isText)) throw new Error("Tags must be an array of strings.")
   if (!isText(url) && !(sample && url === null)) {
     throw new Error("An article URL is required. Sample articles can use null.")
   }
 
-  return { id, language, title, summary, publishedDate, source, category, tags, url }
+  return { id, language, title, summary, publishedDate, source, category, tags, url, publishedAt }
 }
 
 export function parseNewsFeed(value: unknown): NewsFeed {

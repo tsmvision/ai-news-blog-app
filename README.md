@@ -48,6 +48,8 @@ pnpm run preview          # 빌드 결과 확인
 
 `language`는 `ko` 또는 `en`, 날짜는 `YYYY-MM-DD`, 카테고리 이름은 영어로 입력합니다. 원문 URL은 HTTP(S) 주소를 사용하고 같은 원문은 한 번만 등록합니다. 기사를 수정할 때는 기존 `id`를 유지하세요. `articles`는 발행일 내림차순, 같은 날짜에는 `id` 오름차순으로 저장합니다.
 
+발행 시각을 확인할 수 있으면 `publishedAt`에 UTC ISO 8601 시각을 저장합니다. 사이트는 이 시각을 브라우저 시간대로 바꿔 제목 옆에 표시합니다. 발행 시각 없이 `publishedDate`만 있는 기사는 출처의 날짜를 그대로 표시합니다.
+
 ## 뉴스 자동 업데이트하기
 
 [Update AI news](.github/workflows/update-news-rss.yml)는 GitHub Actions에서 10분 간격으로 실행됩니다. 기존 RSS 6곳에 지디넷코리아 RSS와 인공지능 기사 목록, Anthropic 사이트맵의 뉴스룸 기사, Hacker News 검색 API를 더해 수집합니다. RSS와 공개 기사 목록은 제공되는 항목을 모두 확인합니다. Hacker News는 API가 반환하는 최신 최대 1,000건에서 AI 관련 외부 링크를 선별합니다. 지디넷코리아 전체 RSS에서도 AI 관련 기사를 선별합니다.
@@ -57,6 +59,7 @@ pnpm run preview          # 빌드 결과 확인
 ```bash
 pnpm run update:news --dry-run  # 파일 변경 없이 소스별 수집 결과 확인
 pnpm run update:news            # 새 기사로 로컬 news.json 갱신
+pnpm run update:news --backfill-timestamps  # 기존 기사의 확인 가능한 발행 시각 보강
 pnpm run check:data             # 갱신 결과 검증
 ```
 

@@ -2,16 +2,11 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { ArrowUpRight } from "lucide-react"
 import { HoverCard } from "radix-ui"
 import { Badge } from "@/components/ui/badge"
-import { compareArticles, filterArticles, indexArticles, type Article, type SortOrder } from "@/lib/news"
+import { compareArticles, filterArticles, formatArticleDate, indexArticles, type Article, type SortOrder } from "@/lib/news"
 import { cn } from "@/lib/utils"
 
 const pageSize = 20
 const numberFormat = new Intl.NumberFormat("en-US")
-const dateFormat = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-})
-
 // These publishers allow third-party frames on the articles in the feed.
 const inlinePreviewHosts = new Set(["about.fb.com", "blog.cloudflare.com", "blog.google", "blogs.nvidia.com"])
 
@@ -27,7 +22,8 @@ function openArticleWindow(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 function NewsArticle({ article }: { article: Article }) {
-  const publishedDate = dateFormat.format(new Date(article.publishedDate))
+  const publishedDate = formatArticleDate(article)
+  const dateTime = article.publishedAt ?? article.publishedDate
   const sourceUrl = article.url ? new URL(article.url) : null
   const inlineUrl = sourceUrl?.protocol === "https:" && inlinePreviewHosts.has(sourceUrl.hostname) ? sourceUrl.href : null
   const title = article.url ? (
@@ -47,17 +43,19 @@ function NewsArticle({ article }: { article: Article }) {
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
         <Badge variant="secondary" className="rounded-sm">{article.category}</Badge>
         <span>{article.source}</span>
-        <time dateTime={article.publishedDate} className="border-l pl-2.5 tabular-nums">
-          {publishedDate}
-        </time>
       </div>
       <div lang={article.language} className="mt-2 wrap-break-word">
         <HoverCard.Root openDelay={250} closeDelay={150}>
-          <h3 className="text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
-            <HoverCard.Trigger asChild>
-              {title}
-            </HoverCard.Trigger>
-          </h3>
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h3 className="min-w-0 text-lg leading-snug font-semibold tracking-tight sm:text-[1.375rem]">
+              <HoverCard.Trigger asChild>
+                {title}
+              </HoverCard.Trigger>
+            </h3>
+            <time lang="en" dateTime={dateTime} className="text-xs text-muted-foreground tabular-nums">
+              {publishedDate}
+            </time>
+          </div>
           <HoverCard.Portal>
             <HoverCard.Content
               align="start"
@@ -72,7 +70,7 @@ function NewsArticle({ article }: { article: Article }) {
               <div className="shrink-0 space-y-2 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                   <span className="font-semibold">{article.source}</span>
-                  <time dateTime={article.publishedDate} className="border-l pl-2.5 tabular-nums">{publishedDate}</time>
+                  <time lang="en" dateTime={dateTime} className="border-l pl-2.5 tabular-nums">{publishedDate}</time>
                 </div>
                 <p lang={article.language} className="line-clamp-2 text-sm leading-snug font-semibold">{title}</p>
                 {article.url && !inlineUrl && (
