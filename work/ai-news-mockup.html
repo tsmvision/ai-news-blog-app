@@ -1,0 +1,343 @@
+<div id="ai-news-mockup" lang="en">
+  <div class="news-column">
+    <header class="news-masthead">
+      <span class="news-mark" aria-hidden="true"></span>
+      <h1>AI Brief</h1>
+    </header>
+
+    <main aria-labelledby="ai-news-heading">
+      <div class="news-list-heading">
+        <h2 id="ai-news-heading">Latest news</h2>
+        <small>Sample stories</small>
+      </div>
+
+      <div class="news-controls" role="search" aria-label="News">
+        <input type="search" class="news-search" aria-label="Search articles" placeholder="Search articles…">
+        <select class="news-sort" aria-label="Sort articles by publication date">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
+      <p class="news-status" role="status"></p>
+
+      <div class="news-results">
+        <article class="news-story">
+          <div class="news-meta">
+            <span class="news-badge">Model</span>
+            <span class="news-source">OpenAI</span>
+            <time datetime="2025-08-07">Aug 7, 2025</time>
+          </div>
+          <h3 lang="ko"><a href="https://openai.com/ko-KR/index/introducing-gpt-5/" target="_blank" rel="noopener noreferrer">
+            <span class="news-title">OpenAI, GPT‑5 공개</span><span class="news-arrow" aria-hidden="true">↗</span>
+          </a></h3>
+          <p lang="ko">질문에 따라 빠른 응답과 더 깊은 추론을 선택하는 모델을 공개했어요.</p>
+        </article>
+
+        <article class="news-story">
+          <div class="news-meta">
+            <span class="news-badge">Dev tools</span>
+            <span class="news-source">GitHub Blog</span>
+            <time datetime="2025-05-19">May 19, 2025</time>
+          </div>
+          <h3><a href="https://blog.github.com/news-insights/product-news/github-copilot-meet-the-new-coding-agent/" target="_blank" rel="noopener noreferrer">
+            <span class="news-title">GitHub Copilot adds a coding agent</span><span class="news-arrow" aria-hidden="true">↗</span>
+          </a></h3>
+          <p>Assign it a GitHub issue and it’ll make code changes in the background and open a pull request.</p>
+        </article>
+
+        <article class="news-story">
+          <div class="news-meta">
+            <span class="news-badge">Research</span>
+            <span class="news-source">arXiv</span>
+            <time datetime="2025-01-22">Jan 22, 2025</time>
+          </div>
+          <h3><a href="https://arxiv.org/abs/2501.12948v1" target="_blank" rel="noopener noreferrer">
+            <span class="news-title">DeepSeek‑R1 explores reasoning through reinforcement learning</span><span class="news-arrow" aria-hidden="true">↗</span>
+          </a></h3>
+          <p>The study examines how reinforcement learning helps a model check its solutions and adjust its approach.</p>
+        </article>
+      </div>
+    </main>
+  </div>
+</div>
+
+<style>
+  #ai-news-mockup {
+    --news-paper: light-dark(#fdfdfc, #17181b);
+    --news-ink: light-dark(#1c2028, #f1f2f4);
+    --news-body: light-dark(#4b505b, #c2c5cd);
+    --news-meta: light-dark(#606573, #aeb3be);
+    --news-line: light-dark(#e1e3e8, #383b42);
+    --news-control-line: light-dark(#898e99, #747985);
+    --news-accent: light-dark(#4943a8, #b8b5ff);
+    --news-accent-wash: light-dark(#efedff, #29264d);
+    --news-row-padding: 24px;
+    background: var(--news-paper);
+    color: var(--news-ink);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  #ai-news-mockup .news-column {
+    max-width: 704px;
+    margin-inline: auto;
+    padding: clamp(32px, 6vw, 64px) clamp(20px, 6vw, 48px) 22px;
+  }
+
+  #ai-news-mockup .news-masthead {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 26px;
+    border-bottom: 1px solid var(--news-line);
+  }
+
+  #ai-news-mockup .news-mark {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    display: grid;
+    place-items: center;
+    background: var(--news-accent-wash);
+    border-radius: 8px;
+  }
+
+  #ai-news-mockup .news-mark::before {
+    content: "";
+    width: 14px;
+    height: 16px;
+    border-radius: 1px;
+    background: linear-gradient(var(--news-accent) 0 0) 0 1px / 14px 2px no-repeat,
+      linear-gradient(var(--news-accent) 0 0) 0 7px / 10px 2px no-repeat,
+      linear-gradient(var(--news-accent) 0 0) 0 13px / 6px 2px no-repeat;
+  }
+
+  #ai-news-mockup .news-masthead h1 {
+    margin: 0;
+    color: inherit;
+    font-size: clamp(32px, 5.6vw, 49px);
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.055em;
+  }
+
+  #ai-news-mockup .news-list-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 30px;
+  }
+
+  #ai-news-mockup .news-list-heading h2 {
+    margin: 0;
+    color: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  #ai-news-mockup .news-list-heading small {
+    color: var(--news-meta);
+    font-size: 12px;
+  }
+
+  #ai-news-mockup .news-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  #ai-news-mockup .news-controls :is(input, select) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 11px;
+    border: 1px solid var(--news-control-line);
+    border-radius: 7px;
+    background: var(--news-paper);
+    color: var(--news-ink);
+    font: 400 14px/1.4 system-ui, sans-serif;
+  }
+
+  #ai-news-mockup .news-search::placeholder {
+    color: var(--news-meta);
+    opacity: 1;
+  }
+
+  #ai-news-mockup .news-status:not([data-empty]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    margin: 0;
+  }
+
+  #ai-news-mockup .news-status[data-empty] {
+    margin: 0;
+    padding-block: var(--news-row-padding);
+    color: var(--news-body);
+    font-size: 14px;
+  }
+
+  #ai-news-mockup .news-story {
+    padding-block: var(--news-row-padding);
+  }
+
+  #ai-news-mockup .news-story[hidden] {
+    display: none;
+  }
+
+  #ai-news-mockup .news-story:not([hidden]) ~ .news-story:not([hidden]) {
+    border-top: 1px solid var(--news-line);
+  }
+
+  #ai-news-mockup .news-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    color: var(--news-meta);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  #ai-news-mockup .news-badge {
+    border-radius: 5px;
+    background: var(--news-accent-wash);
+    color: var(--news-accent);
+    padding: 2px 7px;
+    font-weight: 650;
+  }
+
+  #ai-news-mockup time {
+    padding-left: 10px;
+    border-left: 1px solid var(--news-line);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #ai-news-mockup .news-story h3 {
+    margin: 7px 0 1px;
+    color: inherit;
+    font-size: clamp(19px, 3vw, 23px);
+    font-weight: 680;
+    line-height: 1.35;
+    letter-spacing: -0.035em;
+  }
+
+  #ai-news-mockup .news-story a {
+    display: inline-block;
+    padding-block: 3px;
+    color: inherit;
+    text-decoration: none;
+    text-underline-offset: 4px;
+  }
+
+  #ai-news-mockup .news-story a:hover,
+  #ai-news-mockup .news-story a:focus-visible {
+    color: var(--news-accent);
+    text-decoration: underline;
+  }
+
+  #ai-news-mockup .news-arrow {
+    display: inline-block;
+    margin-inline-start: 8px;
+    color: var(--news-accent);
+    font-size: 15px;
+    vertical-align: 0.1em;
+  }
+
+  #ai-news-mockup .news-story p {
+    margin: 0;
+    color: var(--news-body);
+    font-size: 14px;
+    line-height: 1.72;
+    word-break: keep-all;
+  }
+
+  @media (max-width: 380px) {
+    #ai-news-mockup .news-controls {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+    }
+
+    #ai-news-mockup .news-search {
+      width: 100%;
+    }
+  }
+
+  @media (pointer: coarse) {
+    #ai-news-mockup .news-controls :is(input, select) {
+      min-height: 44px;
+      font-size: 16px;
+    }
+
+    #ai-news-mockup .news-story a {
+      align-content: center;
+      min-height: 44px;
+      box-sizing: border-box;
+    }
+  }
+</style>
+
+<script>
+  (() => {
+    const mockup = document.getElementById("ai-news-mockup");
+    const search = mockup.querySelector(".news-search");
+    const sort = mockup.querySelector(".news-sort");
+    const status = mockup.querySelector(".news-status");
+    const results = mockup.querySelector(".news-results");
+
+    function normalize(text) {
+      return text.normalize("NFKC").toLowerCase().replace(/\p{Dash_Punctuation}/gu, "-");
+    }
+
+    const stories = Array.from(results.querySelectorAll(".news-story"), (element) => {
+      const fields = element.querySelectorAll(".news-title, p, .news-source, .news-badge");
+      return {
+        element,
+        publishedDate: element.querySelector("time").dateTime,
+        searchText: normalize(Array.from(fields, (field) => field.textContent).join(" ")),
+      };
+    });
+
+    function filterStories() {
+      const terms = normalize(search.value).match(/\S+/g) ?? [];
+      let count = 0;
+      for (const { element, searchText } of stories) {
+        const matches = terms.every((term) => searchText.includes(term));
+        element.hidden = !matches;
+        if (matches) count += 1;
+      }
+      status.toggleAttribute("data-empty", count === 0);
+      status.textContent = count === 0 ? "No matching articles." : `${count} ${count === 1 ? "article" : "articles"} found.`;
+    }
+
+    function sortStories() {
+      const direction = sort.value === "oldest" ? 1 : -1;
+      const sorted = [...stories].sort((a, b) => direction * a.publishedDate.localeCompare(b.publishedDate));
+      results.append(...sorted.map(({ element }) => element));
+    }
+
+    function restoreSort(widgetState) {
+      const savedSort = widgetState?.privateContent?.newsSort;
+      if (savedSort === "newest" || savedSort === "oldest") {
+        sort.value = savedSort;
+        sortStories();
+      }
+    }
+
+    restoreSort(window.openai?.widgetState);
+    window.addEventListener("openai:set_globals", (event) => {
+      restoreSort(event.detail?.globals?.widgetState);
+    });
+    search.addEventListener("input", filterStories);
+    sort.addEventListener("change", () => {
+      sortStories();
+      window.openai?.setWidgetState?.({ privateContent: { newsSort: sort.value } })?.catch(() => {});
+    });
+  })();
+</script>
