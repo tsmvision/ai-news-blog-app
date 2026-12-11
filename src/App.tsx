@@ -3,13 +3,25 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from "lucide-react"
 import { NewsList } from "@/components/NewsList"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { newsIndexFile, parseNewsArchive, type NewsArchive, type SortOrder } from "@/lib/news"
+import { isRecord, newsIndexFile, parseNewsArchive, type NewsArchive, type SortOrder } from "@/lib/news"
 
 type FeedState = { status: "loading" | "error" } | { status: "ready"; archive: NewsArchive }
+
+const collectionStatusUrl = "https://raw.githubusercontent.com/tsmvision/ai-news-blog-app/news-collection-status/status.json"
+const collectionTimeFormat = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZoneName: "short",
+})
 
 export function App() {
   const [state, setState] = useState<FeedState>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
+  const [collectedAt, setCollectedAt] = useState<string>()
   const [order, setOrder] = useState<SortOrder>("newest")
   const [query, setQuery] = useState("")
   const oldestFirst = order === "oldest"
@@ -34,6 +46,37 @@ export function App() {
 
     void loadNews()
     return () => controller.abort()
+  }, [attempt])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadCollectionStatus() {
+      try {
+        const minute = Math.floor(Date.now() / 60_000)
+        const response = await fetch(`${collectionStatusUrl}?v=${minute}`, { signal: controller.signal, credentials: "omit", cache: "no-cache" })
+        if (!response.ok) return
+        const status: unknown = await response.json()
+        if (!controller.signal.aborted && isRecord(status) && typeof status.collectedAt === "string"
+          && Number.isFinite(Date.parse(status.collectedAt))) {
+          const value = status.collectedAt
+          setCollectedAt((previous) => !previous || Date.parse(value) > Date.parse(previous) ? value : previous)
+        }
+      } catch {
+        // The collection status is independent of the news archive.
+      }
+    }
+
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") void loadCollectionStatus()
+    }
+
+    void loadCollectionStatus()
+    document.addEventListener("visibilitychange", refreshWhenVisible)
+    return () => {
+      controller.abort()
+      document.removeEventListener("visibilitychange", refreshWhenVisible)
+    }
   }, [attempt])
 
   function retry() {
@@ -82,7 +125,14 @@ export function App() {
       </header>
 
       <main aria-labelledby="news-heading" className="pt-7">
-        <h2 id="news-heading" className="text-base font-semibold">Latest news</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="news-heading" className="text-base font-semibold">Latest news</h2>
+          {collectedAt && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              Last checked <time dateTime={collectedAt}>{collectionTimeFormat.format(new Date(collectedAt))}</time>
+            </p>
+          )}
+        </div>
 
         {state.status === "loading" && (
           <p role="status" className="mt-5 text-sm text-muted-foreground">Loading articles…</p>

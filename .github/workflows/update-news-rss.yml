@@ -12,6 +12,7 @@ on:
       - scripts/news-archive.ts
       - scripts/check-news.ts
       - scripts/hacker-news-excerpts.ts
+      - scripts/publish-collection-status.ts
   workflow_dispatch:
     inputs:
       dry_run:
@@ -56,13 +57,13 @@ jobs:
             pnpm run update:news
             pnpm run check:data
             if [ -z "$(git status --porcelain -- public/data/news-index.json public/data/news/)" ]; then
-              exit 0
+              break
             fi
 
             git add -A -- public/data/news-index.json public/data/news/
             git commit -m 'Update AI news from sources'
             if git push origin HEAD:refs/heads/main; then
-              exit 0
+              break
             fi
 
             git fetch origin main
@@ -72,3 +73,5 @@ jobs:
             git reset --hard FETCH_HEAD
             pnpm install --frozen-lockfile
           done
+
+          pnpm run publish:news-status

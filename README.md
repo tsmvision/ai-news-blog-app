@@ -61,7 +61,7 @@ pnpm run update:news --backfill-hn-excerpts  # Fill missing Hacker News excerpts
 pnpm run check:data                         # Validate the updated archive
 ```
 
-To run the workflow manually, open **Actions → Update AI news → Run workflow**. The `dry_run` option is enabled by default and logs results without publishing. When the scheduled workflow finds new articles, it validates the archive, commits the changed files, and immediately pushes to `main`. The repository's branch rules must permit that push.
+To run the workflow manually, open **Actions → Update AI news → Run workflow**. The `dry_run` option is enabled by default and logs results without publishing. When the scheduled workflow finds new articles, it validates the archive, commits the changed files, and immediately pushes to `main`. Each successful check also publishes its completion time to `status.json` on `news-collection-status`, so the site can show it in the reader's time zone even when the archive has no changes. The repository's branch rules must permit both pushes.
 
 Article filenames follow `YYYY-MM-DD-<content-hash>.json`. The date is the UTC sort date of the newest article in the file, and the hash lets browsers reuse cached copies of unchanged files. Use `writeNewsArchive` in [`scripts/news-archive.ts`](scripts/news-archive.ts) to regenerate the files and index together, then run `pnpm run check:data`. A future database can continue to export the same archive format for the static site.
 

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "update:news": "node scripts/update-news-rss.ts",
+    "publish:news-status": "node scripts/publish-collection-status.ts",
     "check:data": "node scripts/check-news.ts",
     "check": "tsc --noEmit && pnpm run check:data",
     "build": "pnpm run check && vite build",
