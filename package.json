@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "vite",
     "check:data": "node scripts/check-news.mjs",
-    "check": "tsc --noEmit && npm run check:data",
-    "build": "npm run check && vite build",
+    "check": "tsc --noEmit && pnpm run check:data",
+    "build": "pnpm run check && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

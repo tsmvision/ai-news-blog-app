@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react"
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from "lucide-react"
 import { NewsList } from "@/components/NewsList"
 import { Button } from "@/components/ui/button"
-import { parseNewsFeed, type NewsFeed } from "@/lib/news"
+import { Input } from "@/components/ui/input"
+import { parseNewsFeed, type NewsFeed, type SortOrder } from "@/lib/news"
 
 type FeedState = { status: "loading" | "error" } | { status: "ready"; feed: NewsFeed }
 
 export function App() {
   const [state, setState] = useState<FeedState>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
+  const [order, setOrder] = useState<SortOrder>("newest")
+  const [query, setQuery] = useState("")
+  const oldestFirst = order === "oldest"
+  const SortIcon = oldestFirst ? ArrowUpNarrowWide : ArrowDownWideNarrow
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,22 +42,37 @@ export function App() {
 
   return (
     <div className="mx-auto max-w-[48rem] px-5 pb-10 pt-9 sm:px-12 sm:pt-16">
-      <header className="flex items-center gap-3.5 border-b pb-6">
-        <span aria-hidden="true" className="flex size-8 shrink-0 flex-col justify-center gap-[3px] rounded-lg bg-secondary pl-2.5 text-secondary-foreground">
-          <span className="h-0.5 w-3.5 rounded-full bg-current" />
-          <span className="h-0.5 w-2.5 rounded-full bg-current" />
-          <span className="h-0.5 w-1.5 rounded-full bg-current" />
-        </span>
+      <header className="grid grid-cols-[auto_1fr] items-center gap-3.5 border-b pb-6">
+        <button
+          type="button"
+          aria-label="Oldest articles first"
+          aria-pressed={oldestFirst}
+          title={oldestFirst ? "Oldest first. Switch to newest first." : "Newest first. Switch to oldest first."}
+          onClick={() => setOrder((current) => current === "newest" ? "oldest" : "newest")}
+          className="-ml-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-secondary text-secondary-foreground">
+            <SortIcon className="size-5" />
+          </span>
+        </button>
         <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">AI Brief</h1>
+        {state.status === "ready" && (
+          <div role="search" aria-label="News" className="relative col-span-full">
+            <Search aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label="Search articles"
+              placeholder="Search articles…"
+              className="h-11 pl-9 sm:h-10"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+        )}
       </header>
 
       <main aria-labelledby="news-heading" className="pt-7">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="news-heading" className="text-base font-semibold">Latest news</h2>
-          {state.status === "ready" && state.feed.sample && (
-            <span className="text-xs text-muted-foreground">Sample stories</span>
-          )}
-        </div>
+        <h2 id="news-heading" className="text-base font-semibold">Latest news</h2>
 
         {state.status === "loading" && (
           <p role="status" className="mt-5 text-sm text-muted-foreground">Loading articles…</p>
@@ -62,7 +83,7 @@ export function App() {
             <Button type="button" variant="outline" onClick={retry}>Try again</Button>
           </div>
         )}
-        {state.status === "ready" && <NewsList articles={state.feed.articles} />}
+        {state.status === "ready" && <NewsList articles={state.feed.articles} order={order} query={query} />}
       </main>
     </div>
   )
