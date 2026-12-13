@@ -4,6 +4,7 @@ import { isRecord, type Article } from "../src/lib/news.ts"
 import { articleText, previewExcerpt } from "./article-excerpt.ts"
 import { fetchLinkedExcerpt } from "./hacker-news-excerpts.ts"
 import { readNewsArchive, writeNewsArchive } from "./news-archive.ts"
+import { retentionCutoff } from "./news-retention.ts"
 
 type Source = {
   name: string
@@ -263,11 +264,14 @@ async function collectArticlePages(source: Source, links: string[], knownUrls: S
   return { count: uniqueLinks.length, articles, duplicates: uniqueLinks.length - unseen.length, skipped: unseen.length - attempted }
 }
 
-async function fetchAnthropic(knownUrls: Set<string>) {
+async function fetchAnthropic(knownUrls: Set<string>, cutoff: string | undefined) {
   const $ = load(await getText("https://www.anthropic.com/sitemap.xml", "application/xml"), { xml: true })
-  const links = $("urlset > url > loc").toArray().map((node) => $(node).text().trim())
-    .filter((link) => /^https:\/\/www\.anthropic\.com\/news\/[\w-]+\/?$/.test(link))
-  if (!links.length) throw new Error("No newsroom URLs in the sitemap.")
+  const pages = $("urlset > url").toArray().map((node) => ({
+    link: $(node).children("loc").text().trim(),
+    lastModified: publicationDate($(node).children("lastmod").text().trim()),
+  })).filter(({ link }) => /^https:\/\/www\.anthropic\.com\/news\/[\w-]+\/?$/.test(link))
+  if (!pages.length) throw new Error("No newsroom URLs in the sitemap.")
+  const links = pages.filter(({ lastModified }) => !cutoff || !lastModified || lastModified >= cutoff).map(({ link }) => link)
   return collectArticlePages(anthropic, links, knownUrls)
 }
 
@@ -336,6 +340,7 @@ async function update() {
   const backfillExcerpts = process.argv.includes("--backfill-excerpts")
   if (backfillTimestamps && backfillExcerpts) throw new Error("Run each backfill separately.")
   const isBackfill = backfillTimestamps || backfillExcerpts
+  const cutoff = isBackfill ? undefined : retentionCutoff()
   const ids = new Set(feed.articles.map((article) => article.id))
   const urls = new Set<string>(feed.articles.flatMap((article) => article.url ? [articleKey(article.url)] : []))
   const articlesByOriginalUrl = new Map<string, Article>(feed.articles.flatMap((article) => article.url
@@ -348,13 +353,13 @@ async function update() {
       const existing = articlesByOriginalUrl.get(articleKey(article.url, false))
       return existing !== undefined && existing.summary.length < 500
     }
-    return !backfillTimestamps && !urls.has(key)
+    return cutoff !== undefined && article.publishedDate >= cutoff && !urls.has(key)
   }
   const sources = [
     ...rssSources.map((source) => ({ name: source.name, run: fetchRss(source, needsExcerpt) })),
     { name: "ZDNet Korea AI news list", run: fetchZdnet(knownPageUrls) },
-    { name: anthropic.name, run: fetchAnthropic(knownPageUrls) },
-    { name: hackerNews.name, run: fetchHackerNews((entry) => !isBackfill && !urls.has(entry.key)) },
+    { name: anthropic.name, run: fetchAnthropic(knownPageUrls, cutoff) },
+    { name: hackerNews.name, run: fetchHackerNews((entry) => !isBackfill && needsExcerpt(entry)) },
   ]
   const results = await Promise.allSettled(sources.map(({ run }) => run))
   let added = 0
@@ -372,6 +377,7 @@ async function update() {
     const { count, articles, duplicates = 0, skipped = 0 } = result.value
     let addedFromSource = 0
     let backfilledFromSource = 0
+    let expired = 0
     for (const { key, article, hasBody } of articles) {
       if (isBackfill) {
         const existing = articlesByOriginalUrl.get(articleKey(article.url, false))
@@ -387,6 +393,10 @@ async function update() {
         }
         continue
       }
+      if (cutoff && article.publishedDate < cutoff) {
+        expired += 1
+        continue
+      }
       if (urls.has(key) || ids.has(article.id)) continue
       urls.add(key)
       ids.add(article.id)
@@ -399,13 +409,17 @@ async function update() {
     if (isBackfill) {
       console.log(`${name}: ${backfilledFromSource} ${backfillTimestamps ? "timestamps restored" : "excerpts refreshed"}`)
     } else {
-      console.log(`${name}: ${count} read, ${skipped} skipped, ${unavailable} unavailable, ${duplicates + articles.length - addedFromSource} duplicates, ${addedFromSource} new`)
+      console.log(`${name}: ${count} read, ${skipped} skipped, ${unavailable} unavailable, ${duplicates + articles.length - addedFromSource - expired} duplicates, ${expired} expired, ${addedFromSource} new`)
     }
   }
 
   if (successful === 0) throw new Error("All news sources failed.")
-  console.log(`${added} new articles, ${backfilled} existing articles updated, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
-  if ((added === 0 && backfilled === 0) || dryRun) return
+  const countBeforePruning = feed.articles.length
+  if (cutoff) feed.articles = feed.articles.filter((article) => article.publishedDate >= cutoff)
+  const removed = countBeforePruning - feed.articles.length
+  console.log(`${added} new articles, ${backfilled} existing articles updated, ${removed} expired articles removed, ${feed.articles.length} total${dryRun ? " (dry run)" : ""}.`)
+  if (cutoff) console.log(`Retaining publication dates on or after ${cutoff} (America/New_York).`)
+  if ((added === 0 && backfilled === 0 && removed === 0) || dryRun) return
 
   await writeNewsArchive(feed)
 }

@@ -10,6 +10,7 @@ on:
       - scripts/update-news-rss.ts
       - scripts/article-excerpt.ts
       - scripts/news-archive.ts
+      - scripts/news-retention.ts
       - scripts/check-news.ts
       - scripts/hacker-news-excerpts.ts
       - scripts/publish-collection-status.ts
