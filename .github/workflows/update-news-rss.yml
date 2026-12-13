@@ -2,7 +2,7 @@ name: Update AI news
 
 on:
   schedule:
-    - cron: "3 * * * *"
+    - cron: "11,23,43 * * * *"
   push:
     branches: [main]
     paths:
@@ -37,18 +37,34 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: main
+      - name: Check for a successful collection this hour
+        id: hourly
+        if: github.event_name == 'schedule'
+        shell: bash
+        run: |
+          # If the status branch is unavailable, collect rather than miss an update.
+          if git fetch --no-tags --depth=1 origin refs/heads/news-collection-status &&
+             collected=$(git show FETCH_HEAD:status.json | jq -er '.collectedAt | strings') &&
+             [[ "${collected:0:13}" == "$(date -u +%Y-%m-%dT%H)" ]]; then
+            echo "Already collected at $collected"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v6
+        if: steps.hourly.outputs.skip != 'true'
         with:
           node-version: "24"
       - uses: pnpm/action-setup@v6
+        if: steps.hourly.outputs.skip != 'true'
       - run: pnpm install --frozen-lockfile
+        if: steps.hourly.outputs.skip != 'true'
 
       - name: Preview news changes
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         run: pnpm run update:news --dry-run
 
       - name: Update and publish the news archive
-        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        if: steps.hourly.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
