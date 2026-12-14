@@ -2,7 +2,7 @@ name: Update AI news
 
 on:
   schedule:
-    - cron: "11,23,43 * * * *"
+    - cron: "7-57/10 * * * *"
   push:
     branches: [main]
     paths:
@@ -46,7 +46,7 @@ jobs:
           if git fetch --no-tags --depth=1 origin refs/heads/news-collection-status &&
              collected=$(git show FETCH_HEAD:status.json | jq -er '.collectedAt | strings') &&
              [[ "${collected:0:13}" == "$(date -u +%Y-%m-%dT%H)" ]]; then
-            echo "Already collected at $collected"
+            echo "Already collected at $collected" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -66,6 +66,7 @@ jobs:
       - name: Update and publish the news archive
         if: steps.hourly.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
         run: |
+          started=$(date -u +%s)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 
@@ -92,3 +93,7 @@ jobs:
           done
 
           pnpm run publish:news-status
+          git fetch --no-tags origin refs/heads/news-collection-status
+          collected=$(git show FETCH_HEAD:status.json | jq -er '.collectedAt')
+          test "$(date -u -d "$collected" +%s)" -ge "$started"
+          echo "Verified collection at $collected, $(jq -r .total public/data/news-index.json) articles" >> "$GITHUB_STEP_SUMMARY"
