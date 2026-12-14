@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false && vars.NEWS_WATCHDOG_DISABLED != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 320
+    timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -40,9 +40,11 @@ jobs:
           }
           check_hour() {
             if fresh; then
+              healthy=$((healthy + 1))
               report "Already collected this hour"
               return 0
             fi
+            healthy=0
             for attempt in 1 2; do
               report "Missing collection, requesting update (attempt $attempt)"
               if gh workflow run update-news-rss.yml --ref main -f dry_run=false; then
@@ -60,17 +62,35 @@ jobs:
             report "Failed to verify publication"
             return 1
           }
-          # Healthy scheduled checks exit immediately. On a miss, cover the
-          # next five hours even if GitHub drops subsequent schedule events.
+          # No waiting on a normal, healthy cron check.
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] && fresh; then
             report "Scheduled collection already succeeded"
             exit 0
           fi
           failed=0
+          healthy=0
           start=$(date +%s)
-          for hour in {0..5}; do
+          for hour in 0 1 2; do
             delay=$((start + hour * 3600 - $(date +%s)))
             if (( delay > 0 )); then sleep "$delay"; fi
             check_hour || failed=1
+            if (( healthy >= 2 )); then
+              report "Two consecutive checks needed no recovery, returning to cron"
+              exit "$failed"
+            fi
+            # A handoff rechecks the preceding publication. Do not count it
+            # as independent evidence of scheduler recovery.
+            if (( hour == 0 )); then healthy=0; fi
           done
-          exit "$failed"
+
+          # Hand off only after two hours, never on startup or cancellation.
+          # The concurrency group serializes monitors. Cancel the active run
+          # or set NEWS_WATCHDOG_DISABLED=true to stop the fallback.
+          for attempt in 1 2 3; do
+            if gh workflow run news-watchdog.yml --ref main; then
+              report "Requested next recovery window"
+              exit "$failed"
+            fi
+            sleep 30
+          done
+          exit 1
