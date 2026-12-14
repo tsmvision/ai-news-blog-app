@@ -1,0 +1,76 @@
+name: Verify hourly news collection
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/news-watchdog.yml]
+  workflow_dispatch:
+  schedule:
+    - cron: '19 * * * *'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: news-watchdog
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check publication and recover missed hours
+        shell: bash
+        run: |
+          set -euo pipefail
+          fresh() {
+            local timestamp
+            timestamp=$(gh api "repos/$GH_REPO/contents/status.json?ref=news-collection-status" \
+              -H 'Accept: application/vnd.github.raw+json' | jq -er '.collectedAt') || return 1
+            echo "Latest successful collection: $timestamp"
+            [[ "${timestamp:0:13}" == "$(date -u +%Y-%m-%dT%H)" ]]
+          }
+          report() {
+            echo "$(date -u +%FT%TZ) $*" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          check_hour() {
+            if fresh; then
+              report "Already collected this hour"
+              return 0
+            fi
+            for attempt in 1 2; do
+              report "Missing collection, requesting update (attempt $attempt)"
+              if gh workflow run update-news-rss.yml --ref main -f dry_run=false; then
+                for poll in {1..18}; do
+                  sleep 20
+                  if fresh; then
+                    report "Verified publication after dispatch"
+                    return 0
+                  fi
+                done
+              else
+                sleep 30
+              fi
+            done
+            report "Failed to verify publication"
+            return 1
+          }
+          # Healthy scheduled checks exit immediately. On a miss, cover the
+          # next five hours even if GitHub drops subsequent schedule events.
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && fresh; then
+            report "Scheduled collection already succeeded"
+            exit 0
+          fi
+          failed=0
+          start=$(date +%s)
+          for hour in {0..5}; do
+            delay=$((start + hour * 3600 - $(date +%s)))
+            if (( delay > 0 )); then sleep "$delay"; fi
+            check_hour || failed=1
+          done
+          exit "$failed"
