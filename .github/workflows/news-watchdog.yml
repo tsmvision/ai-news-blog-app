@@ -19,7 +19,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false && vars.NEWS_WATCHDOG_DISABLED != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 160
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -69,10 +69,11 @@ jobs:
           fi
           failed=0
           healthy=0
-          start=$(date +%s)
+          # Anchor checks to :15 UTC so handoff latency never accumulates.
+          start=$(( $(date +%s) / 3600 * 3600 + 900 ))
           for hour in 0 1 2; do
             delay=$((start + hour * 3600 - $(date +%s)))
-            if (( delay > 0 )); then sleep "$delay"; fi
+            if (( hour > 0 && delay > 0 )); then sleep "$delay"; fi
             check_hour || failed=1
             if (( healthy >= 2 )); then
               report "Two consecutive checks needed no recovery, returning to cron"
